@@ -1023,13 +1023,19 @@ input:checked + .toggle-slider:before { transform: translateX(18px); }
       </div>
     </div>
 
+    <!-- THE CODE ON ITS OWN, AND THE PASSWORD AFTER IT.
+         The code expires in two minutes. It used to sit on the same form as the
+         new password and its confirmation, so those two minutes had to cover
+         reading the email, typing the code, thinking of a password, typing it
+         twice - and a good password is exactly the kind that takes a moment.
+         Verifying first spends the code and opens a session; from then on there
+         is no clock at all. -->
     <div class="login-form" id="paneResetOtp" style="display:none">
       <div class="login-hint" id="resetOtpHint"></div>
       <input type="text" id="roCode" placeholder="Code from the email" inputmode="numeric" autocomplete="one-time-code">
-      <input type="password" id="roNew" placeholder="New password (at least 6 characters)" autocomplete="new-password">
-      <input type="password" id="roConfirm" placeholder="Confirm new password" autocomplete="new-password">
-      <button type="button" id="roSaveBtn" onclick="handleResetWithOtp()">Set new password</button>
+      <button type="button" id="roSaveBtn" onclick="handleVerifyResetCode()">Verify code</button>
       <div class="login-setup">
+        <button type="button" id="roResendBtn" onclick="handleResendResetCode()" style="margin-top:8px;display:block">Send the code again</button>
         <button type="button" onclick="showAuthTab('in')" style="margin-top:8px;display:block">Back to sign in</button>
       </div>
     </div>
@@ -3548,7 +3554,7 @@ async function handleSendResetCode() {
 
     showAuthTab('resetOtp');
     document.getElementById('resetOtpHint').textContent =
-      'If that account exists, a code has been emailed to it. Enter the code and choose a new password.';
+      'If that account exists, a code has been emailed to it. Enter it here - the code expires in about two minutes, and you choose the new password on the next screen.';
     authSay(res.message, true);
     setTimeout(() => document.getElementById('roCode')?.focus(), 0);
   } catch (e) {
@@ -3565,27 +3571,54 @@ async function handleSendResetCode() {
 // The emailed code IS the proof of identity, so it and the new password are
 // taken together: verifying the code opens a session, and that session is only
 // good for the one thing the person came here to do.
-async function handleResetWithOtp() {
+// THE CODE IS SPENT FIRST, AND THE CLOCK STOPS THERE.
+//
+// This used to verify the code and set the new password in one submission, so
+// the two-minute expiry had to cover choosing and typing a password as well as
+// reading the email. Verifying on its own is a few seconds' work; the code is
+// then used up and a session exists, and the password screen that follows has
+// no deadline at all.
+//
+// It ends on paneNewPassword, which already knows how to save a password and
+// walk into the app - the same screen a recovery link lands on. One way of
+// doing it, reached from two places.
+async function handleVerifyResetCode() {
   const code = document.getElementById('roCode').value.trim();
-  const nw   = document.getElementById('roNew').value;
-  const cf   = document.getElementById('roConfirm').value;
   const btn  = document.getElementById('roSaveBtn');
-
-  if (!code)         { authSay('⚠️ Enter the code from the email.'); return; }
-  if (nw.length < 6) { authSay('❌ Password must be at least 6 characters.'); return; }
-  if (nw !== cf)     { authSay('❌ The two passwords do not match.'); return; }
+  if (!code) { authSay('⚠️ Enter the code from the email.'); return; }
 
   btn.disabled = true;
   authSay('Checking the code…', true);
   try {
     await KoshAuth.verifyOtp({ email: pendingResetEmail, token: code, type: 'recovery' });
-    await KoshAuth.changePassword(nw);
-    currentRole = 'owner';
     pendingResetEmail = null;
-    await enterApp();
-    toast('✅ Password changed.');
+    document.getElementById('roCode').value = '';
+    showAuthTab('reset');
+    const hint = document.querySelector('#paneNewPassword .login-hint');
+    if (hint) hint.textContent = 'Code accepted. Choose your new password - there is no time limit on this step.';
+    authSay('✅ Code accepted.', true);
+    setTimeout(() => document.getElementById('npNew')?.focus(), 0);
   } catch (e) {
     authSay(authErrorText(e, 'That code did not work.'));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Two minutes is short, so asking for another code has to be one tap rather
+// than a walk back through the identifier screen.
+async function handleResendResetCode() {
+  const btn = document.getElementById('roResendBtn');
+  if (!pendingResetEmail) { showAuthTab('forgot'); return; }
+  btn.disabled = true;
+  authSay('Sending…', true);
+  try {
+    const res = await KoshAuth.requestPasswordReset(pendingResetEmail);
+    authSay(res.message, true);
+  } catch (e) {
+    // requestPasswordReset speaks plainly about a rate limit or a mail service
+    // that is down; only the address itself stays vague.
+    authSay(authErrorText(e, 'Could not send the code again.'));
   } finally {
     btn.disabled = false;
   }
