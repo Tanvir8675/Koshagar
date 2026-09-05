@@ -9411,6 +9411,99 @@ function saveAutoLockChoice() {
     : '🔒 Screen will lock after ' + mins + ' minutes.');
 }
 
+// ===========================================================================
+// TWO THINGS A FORM IS EXPECTED TO DO, AND ONE IT MUST NOT
+//
+// Both are set up once, on the document, so every field gets them - including
+// the ones a screen builds later. Neither needs a line adding to any input.
+// ===========================================================================
+
+// 1. A MOUSE WHEEL MUST NOT CHANGE A NUMBER.
+//
+// A focused <input type="number"> treats the wheel as up/down. So scrolling the
+// entry screen with the pointer resting over Quantity silently rewrites it, and
+// the next thing anyone reads is a total that is wrong for no visible reason.
+// In a shop's books that is the worst kind of error: no message, no trace, and
+// nobody thinks to look at the field they were not typing in.
+//
+// The field is blurred rather than the event cancelled. Cancelling would need a
+// non-passive wheel listener, which slows every scroll on the page; blurring
+// lets the page scroll exactly as it should and simply takes the number out of
+// the wheel's reach. The value already typed is untouched.
+document.addEventListener('wheel', (e) => {
+  const el = document.activeElement;
+  if (el && el.tagName === 'INPUT' && el.type === 'number' && el.contains
+      && (el === e.target || el.contains(e.target))) {
+    el.blur();
+  }
+}, { passive: true });
+
+// Belt and braces for a field that is scrolled while not focused: the browser
+// only steps the value when the input HAS focus, so this covers the moment
+// between clicking in and scrolling away.
+document.addEventListener('focusin', (e) => {
+  const el = e.target;
+  if (el && el.tagName === 'INPUT' && el.type === 'number' && !el.dataset.wheelGuard) {
+    el.dataset.wheelGuard = '1';
+    el.addEventListener('wheel', (ev) => { if (document.activeElement === el) el.blur(); },
+                        { passive: true });
+  }
+});
+
+// 2. ENTER MOVES TO THE NEXT FIELD.
+//
+// Pressing Enter in an entry form did nothing at all - no next field, no save -
+// so anyone filling a bill had to reach for the mouse between every line. On a
+// phone the on-screen keyboard's "next" key is the same key, and it was just as
+// dead.
+//
+// It ADVANCES, it does not submit. Saving a document is a decision, and a
+// decision should not be one keystroke away from a stray Enter while somebody
+// is halfway through typing a quantity. The last field simply closes the
+// keyboard, which is the honest end of a form.
+//
+// Fields that already answer Enter themselves - the login boxes, the reset
+// code - keep their own behaviour: an inline handler is left alone, and so is
+// anything a handler has already dealt with.
+function focusNextField(current) {
+  // Stay inside the thing being filled in. A modal must not hand focus to the
+  // page behind it.
+  const scope = current.closest('.pay-modal, .reset-panel, .autobackup-modal, .lock-card, .login-box, .page, form')
+             || document;
+  const fields = [...scope.querySelectorAll('input, select, textarea')].filter((el) => {
+    if (el.disabled || el.readOnly) return false;
+    if (el.type === 'hidden') return false;
+    if (el.tabIndex < 0) return false;
+    // offsetParent is null for anything display:none, which is most of this app
+    // most of the time - the panes and pages are all in the DOM at once.
+    return el.offsetParent !== null;
+  });
+  const i = fields.indexOf(current);
+  if (i === -1) return false;
+  const next = fields[i + 1];
+  if (!next) { current.blur(); return true; }   // end of the form: put the keyboard away
+  next.focus();
+  if (typeof next.select === 'function' && next.tagName === 'INPUT'
+      && ['text', 'number', 'search', 'tel'].includes(next.type)) {
+    next.select();
+  }
+  return true;
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.defaultPrevented) return;
+  if (typeof isScreenLocked === 'function' && isScreenLocked()) return;  // the lock has its own
+  const el = e.target;
+  if (!el || el.tagName !== 'INPUT') return;                 // a textarea keeps its newlines
+  if (['submit', 'button', 'checkbox', 'radio', 'file'].includes(el.type)) return;
+  if (el.getAttribute('onkeypress') || el.getAttribute('onkeydown')) return;  // it answers for itself
+  // A field showing a suggestion list has its own idea of what Enter means.
+  const suggest = el.closest('.party-suggest-wrap');
+  if (suggest && suggest.querySelector('.party-suggest-panel')?.innerHTML.trim()) return;
+  if (focusNextField(el)) e.preventDefault();
+});
+
 // Restored: the PIN setup and reset screens. These were removed by accident
 // while the local SQLite paths were being taken out - they sat between two of
 // those functions and went with them. Unchanged from what they were.
