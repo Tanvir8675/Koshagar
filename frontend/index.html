@@ -296,6 +296,10 @@ input[type="number"] {
 .login-tabs button { flex: 1; padding: 10px; border: 2px solid var(--border); background: transparent; color: var(--ink); border-radius: 12px; font-size: 0.95rem; font-weight: 700; cursor: pointer; font-family: 'Outfit', sans-serif; }
 .login-tabs button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
 .login-hint { font-size: 0.8rem; color: var(--ink2); text-align: left; margin: -6px 2px 0; }
+.otp-countdown { display: none; align-items: center; justify-content: center; min-height: 34px; padding: 7px 10px; margin: -4px 0 0; border: 1.5px solid var(--border); border-radius: 10px; background: var(--surface2); color: var(--ink2); font-size: 0.84rem; font-weight: 800; text-align: center; }
+.otp-countdown.on { display: flex; }
+.otp-countdown.soon { border-color: var(--gold); color: var(--gold); background: var(--gold-light); }
+.otp-countdown.gone { border-color: var(--red); color: var(--red); background: rgba(220, 38, 38, 0.08); }
 .login-error.ok { color: var(--green); }
 .login-setup { text-align: center; font-size: 0.85rem; color: var(--ink2); margin-top: 16px; }
 .login-setup button { background: none; border: none; color: var(--gold); cursor: pointer; font-weight: 700; text-decoration: underline; font-family: 'Outfit', sans-serif; }
@@ -1001,6 +1005,7 @@ input:checked + .toggle-slider:before { transform: translateX(18px); }
     <div class="login-form" id="paneVerify" style="display:none">
       <div class="login-hint" id="verifyHint"></div>
       <input type="text" id="otpCode" placeholder="Code from the email" inputmode="numeric" autocomplete="one-time-code">
+      <div class="otp-countdown" id="verifyExpiry" role="status" aria-live="polite"></div>
       <button type="button" onclick="handleVerifyOtp()">Verify</button>
       <div class="login-setup">
         <button type="button" onclick="handleResendOtp()" style="margin-top:8px;display:block">Send the email again</button>
@@ -1033,6 +1038,7 @@ input:checked + .toggle-slider:before { transform: translateX(18px); }
     <div class="login-form" id="paneResetOtp" style="display:none">
       <div class="login-hint" id="resetOtpHint"></div>
       <input type="text" id="roCode" placeholder="Code from the email" inputmode="numeric" autocomplete="one-time-code">
+      <div class="otp-countdown" id="roExpiry" role="status" aria-live="polite"></div>
       <button type="button" id="roSaveBtn" onclick="handleVerifyResetCode()">Verify code</button>
       <div class="login-setup">
         <button type="button" id="roResendBtn" onclick="handleResendResetCode()" style="margin-top:8px;display:block">Send the code again</button>
@@ -3403,6 +3409,59 @@ function authSay(text, ok) {
   el.className = 'login-error' + (ok ? ' ok' : '');
 }
 
+// HOW LONG THE CODE HAS LEFT, ON SCREEN.
+//
+// The code expires, the screen said nothing about it, and the first anyone knew
+// was "that code did not work" - which reads as a wrong code rather than a slow
+// one, and sends people checking the digits instead of asking for a new code.
+//
+// This must match Supabase -> Authentication -> Email OTP expiration. It is one
+// number in one place for that reason: if the setting changes, change it here
+// and nowhere else. A countdown that disagrees with the server is worse than no
+// countdown, so it is deliberately not guessed from anything.
+const OTP_EXPIRY_SECONDS = 120;
+
+let __otpTimer = null;
+let __otpCountdownElId = null;
+
+function stopOtpCountdown() {
+  if (__otpTimer) { clearInterval(__otpTimer); __otpTimer = null; }
+  if (__otpCountdownElId) {
+    const el = document.getElementById(__otpCountdownElId);
+    if (el) {
+      el.textContent = '';
+      el.className = 'otp-countdown';
+    }
+    __otpCountdownElId = null;
+  }
+}
+
+function startOtpCountdown(elId) {
+  stopOtpCountdown();
+  const el = document.getElementById(elId);
+  if (!el) return;
+  __otpCountdownElId = elId;
+  const endsAt = Date.now() + OTP_EXPIRY_SECONDS * 1000;
+
+  const paint = () => {
+    const left = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+    if (left <= 0) {
+      el.textContent = 'Clock: that code has expired - send a new one.';
+      el.className = 'otp-countdown on gone';
+      if (__otpTimer) { clearInterval(__otpTimer); __otpTimer = null; }
+      return;
+    }
+    const m = Math.floor(left / 60);
+    const sec = String(left % 60).padStart(2, '0');
+    el.textContent = 'Clock: code expires in ' + (m > 0 ? m + ':' + sec : left + 's');
+    // The last half minute is when it is worth hurrying, and only then.
+    el.className = 'otp-countdown on' + (left <= 30 ? ' soon' : '');
+  };
+
+  paint();
+  __otpTimer = setInterval(paint, 1000);
+}
+
 function showAuthTab(which) {
   const panes = { in: 'paneSignIn', up: 'paneSignUp', verify: 'paneVerify',
                   reset: 'paneNewPassword', resetOtp: 'paneResetOtp',
@@ -3421,6 +3480,9 @@ function showAuthTab(which) {
           : which === 'forgot' ? 'Reset your password'
           : (which === 'reset' || which === 'resetOtp') ? 'Set a new password'
           : 'Sign in to your account';
+  // Leaving a code screen stops its clock. The two places that ARRIVE at one
+  // start it again, so a stale countdown cannot outlive the pane it belongs to.
+  if (which !== 'verify' && which !== 'resetOtp') stopOtpCountdown();
   authSay('');
 }
 
@@ -3472,6 +3534,7 @@ async function handleSignUp() {
     await KoshAuth.signUp({ email, username, password });
     pendingSignupEmail = email;
     showAuthTab('verify');
+    startOtpCountdown('verifyExpiry');
     document.getElementById('verifyHint').textContent =
       `A confirmation code has been emailed to ${email}. Enter it below to finish setting up your account.`;
     authSay('✅ Account created. Check your email to confirm it.', true);
@@ -3496,6 +3559,7 @@ async function handleResendOtp() {
   try {
     await KoshAuth.resendOtp({ email: pendingSignupEmail });
     authSay('📧 Sent again. Check your inbox.', true);
+    startOtpCountdown('verifyExpiry');
   } catch (e) { authSay(authErrorText(e, 'Could not resend.')); }
 }
 
@@ -3553,6 +3617,7 @@ async function handleSendResetCode() {
     const res = await KoshAuth.requestPasswordReset(identifier);
 
     showAuthTab('resetOtp');
+    startOtpCountdown('roExpiry');
     document.getElementById('resetOtpHint').textContent =
       'If that account exists, a code has been emailed to it. Enter it here - the code expires in about two minutes, and you choose the new password on the next screen.';
     authSay(res.message, true);
@@ -3615,6 +3680,7 @@ async function handleResendResetCode() {
   try {
     const res = await KoshAuth.requestPasswordReset(pendingResetEmail);
     authSay(res.message, true);
+    startOtpCountdown('roExpiry');
   } catch (e) {
     // requestPasswordReset speaks plainly about a rate limit or a mail service
     // that is down; only the address itself stays vague.
@@ -3628,6 +3694,7 @@ async function handleResendResetCode() {
 // the sign-up confirmation, so the two can never drift apart.
 async function enterApp() {
   isLoggedIn = true;
+  stopOtpCountdown();
   // A new session gets a new chance to expire.
   __sessionExpiredHandled = false;
   // A fresh sign-in is activity, and the idle watch starts (once) from here.

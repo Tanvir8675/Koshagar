@@ -1,4 +1,4 @@
-const CACHE_NAME = 'shop-manager-v7';
+const CACHE_NAME = 'shop-manager-v8';
 const ASSETS = [
   './index.html',
   './manifest.webmanifest',
