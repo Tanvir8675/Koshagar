@@ -444,7 +444,26 @@ for (const [key, lines] of ordered) {
               ? { original_purchase_id: origLine.docId }
               : { original_sale_id: origLine.docId }),
           refund_cash: Number(l.cashPaid || 0),
-          lines: [{ original_line_id: origLine.lineId, qty_base: Number(l.qty), unit_price: Number(l.price || 0) }]
+          // GIVE BACK WHAT WAS CHARGED, NOT WHAT WAS ASKED.
+          //
+          // A return row carries both: `price` is the list price the item was
+          // advertised at, `total` is what this customer was actually billed for
+          // those units after the bill's discount was spread across the lines.
+          // Refunding at the list price hands back money that was never taken -
+          // 3.49 across four lines of one bill here, which is small only because
+          // the discounts were. On a bill discounted by a thousand it would be a
+          // thousand.
+          //
+          // post_return multiplies qty by unit_price to get the credit note, so
+          // the charged RATE is what belongs here. `price` remains the fallback
+          // for the rows that carry no total.
+          lines: [{
+            original_line_id: origLine.lineId,
+            qty_base: Number(l.qty),
+            unit_price: Number(l.qty) > 0 && l.total != null
+              ? Number(l.total) / Number(l.qty)
+              : Number(l.price || 0)
+          }]
         }});
       }
     } else if (type === 'sale' || type === 'purchase') {
