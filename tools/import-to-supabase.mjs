@@ -262,6 +262,16 @@ for (const t of txs) {
 }
 for (const c of data.credits || [])         noteParty(c.customerName, c.customerPhone, 'customer');
 for (const s of data.supplierCredits || []) noteParty(s.supplierName, s.supplierPhone, 'supplier');
+// A LENDER IS A PARTY, OR THE DEBT BELONGS TO NOBODY.
+// post_loan raises the payable only when it has a party to raise it against -
+// "without a party the debt cannot be tracked to anyone" (12_loans.sql). The
+// lender is filed as a supplier because that is what the shop owes money to;
+// there is no third kind, and the payable behaves the same either way.
+for (const t of txs) {
+  if (t.type === 'capital-in' && norm(t.capitalSource) === 'loan') {
+    noteParty(t.loanName, t.loanPhone, 'supplier');
+  }
+}
 
 const existingParties = await select('parties', `shop_id=eq.${SHOP}&select=id,phone,name`);
 const partyId = new Map();
@@ -315,7 +325,7 @@ let unknownPartyId = null;
 // 6. Replay every document in date order
 // ---------------------------------------------------------------------------
 const lineIdCache = new Map();     // old tx id -> new sale_line id
-let posted = 0, skipped = 0;
+let posted = 0, skipped = 0, loanCount = 0;
 const failures = [];
 
 function baseUnitName(legacyProductId) {
@@ -361,6 +371,43 @@ for (const [key, lines] of ordered) {
         // t.seedOpening. They are the money the opening-cash figure already
         // stands for, so posting them would count it twice.
         if (l.seedOpening) { skipped++; continue; }
+
+        // A LOAN IS BORROWED, NOT INVESTED, AND THE DIFFERENCE IS A DEBT.
+        //
+        // The old app records both as a capital-in row and tells them apart by
+        // capitalSource. This import read only the cash and posted every one of
+        // them as an owner investment, so the money arrived and the obligation
+        // did not: the loans table stayed empty and the Loan Due card had
+        // nothing to show. A shopkeeper who owes 20,061 to Abbu was being shown
+        // a clean slate, which is the most expensive kind of wrong.
+        //
+        // post_loan writes the cash itself and raises the payable, so it
+        // REPLACES the capital movement rather than joining it - posting both
+        // would count the money twice.
+        if (type === 'capital-in' && norm(l.capitalSource) === 'loan') {
+          const lname  = norm(l.loanName);
+          const lphone = norm(l.loanPhone);
+          const lender = partyId.get(PHONE.test(lphone) ? `p:${lphone}` : `n:${lname.toLowerCase()}`);
+          if (!lender) {
+            // Loudly, not quietly: a loan with nobody to owe it to is worse
+            // than a loan that failed to import.
+            failures.push({ key: `loan:${l.id}`, why: `lender "${lname || lphone}" has no party` });
+            continue;
+          }
+          await rpc('post_loan', { p_shop: SHOP, p_payload: {
+            idempotency_key: `import:loan:${l.id}`,
+            business_date: date, occurred_at: l.date,
+            party_id: lender,
+            lender_name: lname || lphone,
+            lender_phone: PHONE.test(lphone) ? lphone : null,
+            principal: Number(l.total || l.cashPaid || 0),
+            due_date: norm(l.loanDueDate) || null,
+            purpose: norm(l.reason)
+          }});
+          loanCount++;
+          continue;
+        }
+
         await rpc('post_capital_movement', { p_shop: SHOP, p_payload: {
           allow_negative: true,
           idempotency_key: `import:capital:${l.id}`,
@@ -408,11 +455,36 @@ for (const [key, lines] of ordered) {
         const price4 = Math.round(Number(l.price || 0) * 10000) / 10000;   // numeric(18,4)
         return s + Math.round(Number(l.qty || 0) * price4 * 100) / 100;
       }, 0);
+      // A STALE HEADER IS NOT A DISCOUNT, AND NOT A PAYMENT EITHER.
+      //
+      // The old app writes billGrossTotal / billNetTotal / billPaidTotal onto
+      // every line of a bill and then never touches them again. Edit a line
+      // afterwards - change a quantity, delete one - and those three figures
+      // still describe the bill as it was first saved. Eleven documents in the
+      // first real shop were in exactly that state.
+      //
+      // Deriving the discount as gross - billNetTotal therefore invented
+      // discounts that were never given: 780 on one purchase whose quantity had
+      // been corrected upward, 1,625 on another. That shrank the bill, and the
+      // shrunken bill then failed the database's own guard - cash may not exceed
+      // the goods - so the excess cash was quietly dropped. 6,026.22 of real
+      // money went missing that way, which is why the imported cash did not
+      // match the old app's.
+      //
+      // billDiscountTotal is the bill's OWN statement of what was given away,
+      // and it is the one figure of the four that cannot be stale in a way that
+      // matters: if it says nothing was discounted, nothing was, and any gap
+      // between the lines and billNetTotal is the header being out of date.
+      //
+      // The cash comes from the lines for the same reason. billPaidTotal counts
+      // money against lines that may since have been deleted; the surviving
+      // lines carry what was actually paid against what actually remains.
       const billNet = head.billNetTotal != null ? Number(head.billNetTotal) : gross;
-      const discount = Math.max(0, Math.round((gross - billNet) * 100) / 100);
-      const paid = head.billPaidTotal != null
-        ? Number(head.billPaidTotal)
-        : lines.reduce((s, l) => s + Number(l.cashPaid || 0), 0);
+      const declared = Math.round(Number(head.billDiscountTotal || 0) * 100) / 100;
+      const discount = declared > 0
+        ? Math.max(0, Math.round((gross - billNet) * 100) / 100)
+        : 0;
+      const paid = Math.round(lines.reduce((s, l) => s + Number(l.cashPaid || 0), 0) * 100) / 100;
       const net = Math.round((gross - discount) * 100) / 100;
 
       // The credit record, when one exists, is authoritative for both the party
@@ -607,7 +679,35 @@ for (const p of data.supplierPayments || []) {
     payCount++;
   } catch (err) { failures.push({ key: `spayment:${p.id}`, why: err.message }); }
 }
+// A REPAYMENT IS A PAYMENT TO THE LENDER.
+// post_loan raised a payable against the lender's party, so record_payment
+// allocates against it exactly as it does for a supplier bill - there is no
+// separate repayment call and none is needed. loanTxId names the capital-in row
+// the money was borrowed on, which is how the lender is found.
+const lenderOfLoanTx = new Map();
+for (const t of txs) {
+  if (t.type === 'capital-in' && norm(t.capitalSource) === 'loan') {
+    const lname = norm(t.loanName), lphone = norm(t.loanPhone);
+    lenderOfLoanTx.set(String(t.id),
+      partyId.get(PHONE.test(lphone) ? `p:${lphone}` : `n:${lname.toLowerCase()}`) ?? null);
+  }
+}
+for (const p of data.loanPayments || []) {
+  const party = lenderOfLoanTx.get(String(p.loanTxId));
+  if (!party) { failures.push({ key: `loanpay:${p.id}`, why: 'no lender for loanTxId ' + p.loanTxId }); continue; }
+  try {
+    await rpc('record_payment', { p_shop: SHOP, p_payload: {
+      allow_negative: true,
+      idempotency_key: `import:loanpay:${p.id}`,
+      business_date: String(p.date).slice(0, 10), occurred_at: p.date,
+      party_id: party, direction: 'out', amount: Number(p.amount)
+    }});
+    payCount++;
+  } catch (err) { failures.push({ key: `loanpay:${p.id}`, why: err.message }); }
+}
+
 console.log(`Payments recorded: ${payCount}`);
+console.log(`Loans recorded: ${loanCount}`);
 
 if (unattributed.length) {
   console.log(`
