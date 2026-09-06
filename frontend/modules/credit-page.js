@@ -443,7 +443,7 @@ function renderCreditPage() {
           ${histHtml}
           <div style="display:flex;gap:8px;margin-top:7px">
             ${(!bSettled && !g.reversed)?`<button class="pay-btn" onclick="openPayModal('${credit.id}')">💰 Pay This Bill</button>`:''}
-            ${g.reversed?`<span style="font-size:0.68rem;color:var(--ink2)">Settled by refunding the customer, not by collecting.</span>`:''}
+            ${g.reversed?`<span style="font-size:0.68rem;color:var(--ink2)">Goods returned${credit.returnOfBillId?` off bill ${credit.returnOfBillId}`:''} — settled by refunding the customer, not by collecting.</span>`:''}
             ${bSettled?`<button class="pay-btn" style="background:var(--ink2);display:inline-flex;align-items:center;gap:5px" onclick="deleteCredit('${credit.id}')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v10a2 2 0 002 2h12a2 2 0 002-2V8"/><line x1="10" y1="13" x2="14" y2="13"/></svg>Archive</button>`:''}
           </div>
         </div>`;

@@ -350,6 +350,21 @@ window.KoshLoad = (function () {
     const docDiscount = new Map();
     for (const x of sales)     { docNoById.set(x.id, x.invoice_no); docDiscount.set(x.id, num(x.bill_discount)); }
     for (const x of purchases) { docNoById.set(x.id, x.bill_no);    docDiscount.set(x.id, num(x.bill_discount)); }
+    // A RETURN HAS A NUMBER TOO, AND IT WAS SHOWING ITS DATABASE KEY INSTEAD.
+    //
+    // Only sales and purchases were listed here, so a credit note raised by a
+    // return found nothing and fell back to source_id - and a shopkeeper was
+    // reading "Bill c6f4fe76-c74a-4cc3-8f53-421a7ae52da9" where a bill number
+    // belongs. returns.return_no has existed all along.
+    //
+    // The bill it came off is carried alongside, because the number that
+    // actually settles an argument is the original one: "the 620 you owe me" is
+    // remembered as part of a sale, not as a return in its own right.
+    const returnOfDoc = new Map();
+    for (const x of returns) {
+      docNoById.set(x.id, x.return_no);
+      returnOfDoc.set(x.id, x.original_sale_id || x.original_purchase_id || null);
+    }
     for (const l of saleLines)
       docLineTotal.set(l.sale_id, r2((docLineTotal.get(l.sale_id) || 0) + num(l.line_total)));
     for (const l of purchaseLines)
@@ -426,6 +441,10 @@ window.KoshLoad = (function () {
         supplierName: party.name || '', supplierPhone: party.phone || '',
         partyId: b.party_id,
         billId: docNoById.get(b.source_id) || b.source_id,
+        // Set only for a credit note, and only when the original is still here.
+        returnOfBillId: b.source_table === 'returns'
+          ? (docNoById.get(returnOfDoc.get(b.source_id)) || '')
+          : '',
         sourceDocId: b.source_id,
         dueDate: b.due_date || '',
         // A settled bill the shopkeeper has filed away. It stays in the data -

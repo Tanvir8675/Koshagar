@@ -667,20 +667,94 @@ const creditById = new Map((data.credits || []).map((c) => [String(c.id), c]));
 const scById = new Map((data.supplierCredits || []).map((s) => [String(s.id), s]));
 let payCount = 0;
 
+// =========================================================================
+// MONEY THE OLD APP STOPPED COUNTING
+//
+// The old app settles a return by shrinking the bill it came from. A customer
+// who had already paid that bill in full was then, by its arithmetic,
+// overpaying - so it quietly cut the payment down to fit and wrote what it had
+// done in the payment's own note:
+//
+//     "Import adjusted overpayment from 350 to 221.36"
+//
+// The money did not stop existing. Here the bill is NOT shrunk - the return
+// raises its own credit note, or is refunded in cash - so the full payment has
+// somewhere to go again, and cutting it leaves the customer looking like a
+// debtor for money they handed over. One customer was carrying 128.64 of debt
+// for exactly that reason, on a bill his shopkeeper knows is settled.
+//
+// RESTORED ONLY AS FAR AS THE BILL HAS ROOM. The other clipped payment belongs
+// to a customer who noticed and simply entered the missing amount again;
+// restoring the original on top of that would have him paying 392 twice. So the
+// room is worked out first - what the bill really needs, less what is already
+// recorded against it - and the payment grows into that and no further.
+//
+// What the bill really needs is its own total plus any return that was handed
+// back in CASH: cash out of the drawer settles nothing on the bill, so the
+// customer still owes the whole of it. A return that was not refunded raises a
+// credit note instead, and that is already accounted for.
+// =========================================================================
+const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+const CLIPPED = /adjusted overpayment from [^0-9]*([\d,]+(?:\.\d+)?) to /i;
+
+const cashBackOnCredit = new Map();   // creditId -> cash handed back on its bill
+{
+  const creditOfBill = new Map(), creditOfTx = new Map();
+  for (const c of data.credits || []) {
+    if (c.billId != null && c.billId !== '') creditOfBill.set(String(c.billId), String(c.id));
+    for (const t of (c.txIds || [c.txId])) if (t != null) creditOfTx.set(String(t), String(c.id));
+  }
+  for (const t of txs) {
+    if (t.type !== 'return' || t.returnType === 'purchase-return') continue;
+    const cash = Number(t.cashPaid || 0);
+    if (!(cash > 0)) continue;
+    const cid = creditOfBill.get(String(t.sourceBillId)) ?? creditOfTx.get(String(t.linkedTxId));
+    if (!cid) continue;
+    cashBackOnCredit.set(cid, r2((cashBackOnCredit.get(cid) || 0) + cash));
+  }
+}
+
+const paidOnCredit = new Map();       // creditId -> everything already recorded
+for (const c of data.credits || []) paidOnCredit.set(String(c.id), r2(Number(c.paid || 0)));
+for (const p of data.payments || []) {
+  const k = String(p.creditId);
+  paidOnCredit.set(k, r2((paidOnCredit.get(k) || 0) + Number(p.amount || 0)));
+}
+
+let restoredCount = 0, restoredAmount = 0;
+
 for (const p of data.payments || []) {
   const c = creditById.get(String(p.creditId));
   if (!c) continue;
   const key = PHONE.test(norm(c.customerPhone)) ? `p:${norm(c.customerPhone)}` : `n:${norm(c.customerName).toLowerCase()}`;
   const party = partyId.get(key);
   if (!party) { failures.push({ key: `payment:${p.id}`, why: 'no party' }); continue; }
+
+  let amount = Number(p.amount);
+  const clip = CLIPPED.exec(String(p.note || ''));
+  if (clip) {
+    const was    = Number(clip[1].replace(/,/g, ''));
+    const needs  = r2(Number(c.total || 0) + (cashBackOnCredit.get(String(c.id)) || 0));
+    const room   = r2(needs - (paidOnCredit.get(String(c.id)) || 0));
+    const restored = Math.min(was, r2(amount + Math.max(0, room)));
+    if (restored > amount + 0.004) {
+      restoredCount++;
+      restoredAmount = r2(restoredAmount + (restored - amount));
+      amount = restored;
+    }
+  }
+
   try {
     await rpc('record_payment', { p_shop: SHOP, p_payload: {
       idempotency_key: `import:pay:${p.id}`,
       business_date: String(p.date).slice(0, 10), occurred_at: p.date,
-      party_id: party, direction: 'in', amount: Number(p.amount)
+      party_id: party, direction: 'in', amount
     }});
     payCount++;
   } catch (err) { failures.push({ key: `payment:${p.id}`, why: err.message }); }
+}
+if (restoredCount) {
+  console.log(`Payments the old app had cut back, restored: ${restoredCount} (${restoredAmount.toFixed(2)})`);
 }
 for (const p of data.supplierPayments || []) {
   const s = scById.get(String(p.scId));
