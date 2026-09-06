@@ -554,11 +554,24 @@ function renderLedgerReport() {
 
   const stat = (label, value, color = 'gold', sub = '') =>
     `<div class="stat"><div class="stat-label">${label}</div><div class="stat-value ${color}">${fmt(value)}</div>${sub ? `<div class="stat-sub">${sub}</div>` : ''}</div>`;
+  // A DEBT DOES NOT STOP EXISTING BECAUSE THE MONTH ENDED.
+  //
+  // "Total Loan In" is a FLOW - money borrowed during the period - so it
+  // rightly disappears in a month with no new borrowing. Loan Due is a
+  // POSITION, and it was being shown under the same condition. Borrow in
+  // August, look at September, and the ledger said nothing about a loan at all:
+  // not "0", which would have been a lie worth arguing with, but no card, which
+  // reads as "there is no loan here".
+  //
+  // Now it appears whenever money is owed, whatever the period shows, and the
+  // subtitle says plainly that the figure is today's outstanding rather than
+  // the period's. getLoanGroups() has never been period-filtered - it is what
+  // the loan page itself works from - so the two screens cannot disagree.
   const loanDueStat = () =>
     `<button type="button" class="stat loan-due-action ${loanDue > 0 ? 'blink' : ''}" onclick="openLoanLedgerPage()">
       <div class="stat-label">Loan Due</div>
       <div class="stat-value ${loanDue > 0 ? 'red' : 'green'}">${fmt(loanDue)}</div>
-      <div class="stat-sub">Paid ${fmt(loanPaid)} - Click to view / pay loan</div>
+      <div class="stat-sub">${loanIn > 0 ? '' : 'Borrowed earlier - '}still owed today. Paid ${fmt(loanPaid)} - Click to view / pay loan</div>
     </button>`;
 
   document.getElementById('rLedgerStats').innerHTML = `
@@ -571,16 +584,32 @@ function renderLedgerReport() {
     ${stat('Total Withdrawal', totalWithdrawal, totalWithdrawal > 0 ? 'red' : 'green', `Owner withdrawal ${fmt(withdrawals)}${capitalOut > 0 ? ` + capital out ${fmt(capitalOut)}` : ''}`)}
     ${stat('Total Investment', investmentIn, 'green')}
     ${loanIn > 0 ? stat('Total Loan In', loanIn, 'blue') : ''}
-    ${loanIn > 0 ? loanDueStat() : ''}
+    ${(loanIn > 0 || loanDue > 0) ? loanDueStat() : ''}
     ${stat('Total Profit', totalProfit, totalProfit >= 0 ? 'green' : 'red', damageLoss > 0 ? `Damage/adjustment loss included: ${fmt(damageLoss)}` : 'Damage/adjustment loss included')}
     ${stat('Net Profit / Loss', netProfitLoss, netProfitLoss >= 0 ? 'green' : 'red', 'After extra expense and damages')}
   `;
 
+  // THE LOAN IS INSIDE "SUPPLIER DUE" AND WAS NEVER NAMED THERE.
+  //
+  // party_bills does not separate them - a loan raises a payable like a bill
+  // for goods does - so the server's payable figure has always carried the
+  // loan. The row said "Money you owe suppliers", which is not what the number
+  // means, and the loan itself appeared nowhere in this table at all.
+  //
+  // It is listed on its own line and the line above says so, rather than being
+  // subtracted out: the total is right, and now it is also legible. Nothing is
+  // counted twice - the loan row is a breakdown of the row above it, which is
+  // what the note says in as many words.
   const rows = [
     ['Cash in Hand', cashInHand, 'Expected closing cash for selected date'],
     ['Stock Value', stockValue, 'Current inventory value as of selected date'],
     ['Customer Due', customerCredit, 'Money customers owe you'],
-    ['Supplier Due', supplierCredit, 'Money you owe suppliers'],
+    ['Supplier Due', supplierCredit, loanDue > 0
+      ? 'Money you owe - suppliers and loans together'
+      : 'Money you owe suppliers'],
+    ...(loanDue > 0
+      ? [['— of which loan', loanDue, 'Borrowed money still owed, part of the figure above']]
+      : []),
     ['Investment In', investmentIn, 'Capital added in selected period'],
     ['Withdrawal / Drawings', totalWithdrawal, 'Owner withdrawals plus capital out'],
     ['Extra Expenses', extraExpense, 'Expenses outside product purchase cost'],
