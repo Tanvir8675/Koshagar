@@ -162,8 +162,36 @@ KoshCalc._computeFinancialSnapshotUncached = function(periodType, periodDate) {
   );
   const purchaseNetSpendNow = round2(purchaseCashOut + periodSupplierDue);
 
-  const customerDueAll = round2((data.credits || []).reduce((s, c) => s + getCreditDueAsOf(c, cutoffYmd), 0));
-  const supplierDueAll = round2((data.supplierCredits || []).reduce((s, sc) => s + getSupplierDueAsOf(sc, cutoffYmd), 0));
+  // ONE PERSON, ONE BALANCE.
+  //
+  // A customer who buys on credit and later returns something leaves two bills:
+  // a receivable for the purchase and a payable for the credit note. Adding the
+  // two lists up separately put that customer in both totals at once - their
+  // unpaid bill swelling "customers owe you", and the credit note they are owed
+  // swelling "you owe suppliers". On the first real shop that filed 1,602.00 of
+  // money owed to CUSTOMERS under "payable to suppliers".
+  //
+  // Nobody counts a person twice. If Rahim owes 500 and is owed 200, Rahim owes
+  // 300, and which column he lands in depends on the sign. 58_due_is_netted_per
+  // _party.sql makes the database answer the same way, so the two cannot drift.
+  //
+  // Business worth is untouched: it uses customer due MINUS supplier due, and
+  // netting per party cannot change a difference of sums.
+  const netByParty = new Map();
+  const foldIn = (list, dueOf, sign) => (list || []).forEach((c) => {
+    // partyId is what the database joins on; the name is only for rows that
+    // predate it, and lowercased so a stray capital cannot split one person in
+    // two.
+    const key = c.partyId || `nm:${String(c.customerName || c.supplierName || '').trim().toLowerCase()}`;
+    netByParty.set(key, round2((netByParty.get(key) || 0) + sign * dueOf(c)));
+  });
+  foldIn(data.credits,         (c)  => getCreditDueAsOf(c, cutoffYmd),    1);
+  foldIn(data.supplierCredits, (sc) => getSupplierDueAsOf(sc, cutoffYmd), -1);
+  let customerDueAll = 0, supplierDueAll = 0;
+  netByParty.forEach((net) => {
+    if (net > 0) customerDueAll = round2(customerDueAll + net);
+    else if (net < 0) supplierDueAll = round2(supplierDueAll - net);
+  });
   const investmentInRaw = capitalInRaw.filter(t => String(t.capitalSource || 'investment') !== 'loan');
   const loanInRaw = capitalInRaw.filter(t => String(t.capitalSource || '') === 'loan');
   const investmentCashIn = round2(investmentInRaw.reduce((s, t) => s + (Number(t.total) || Number(t.cashPaid) || 0), 0));
