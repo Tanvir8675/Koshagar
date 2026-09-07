@@ -2093,7 +2093,20 @@ input:checked + .toggle-slider:before { transform: translateX(18px); }
 
 <!-- REPORTS -->
 <div class="page" id="page-report">
-  <div class="section-title">Reports</div>
+  <div class="section-title">Reports
+    <button onclick="printStatement()" title="Print / Save PDF — full statement for this period"
+      aria-label="Print statement"
+      style="margin-left:auto;align-self:center;display:inline-flex;align-items:center;justify-content:center;color:var(--ink);border:1px solid var(--border);background:var(--surface);border-radius:10px;padding:6px 10px;line-height:0;cursor:pointer;box-shadow:var(--shadow)">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M6.5 9V3.5h11V9"/>
+        <rect x="2.5" y="9" width="19" height="7.5" rx="1.6"/>
+        <rect x="6.5" y="13.5" width="11" height="7" rx="1"/>
+        <path d="M9 16h6M9 18.5h6"/>
+        <path d="M17.6 11.4h1.6"/>
+      </svg>
+    </button>
+  </div>
   <div class="filter-row" style="margin-bottom:8px">
     <button id="rTabSale" onclick="setReportTab('sale')" class="btn btn-primary" style="flex:1;font-size:0.82rem;padding:8px 4px;background:var(--green)">📈 Sales</button>
     <button id="rTabPurchase" onclick="setReportTab('purchase')" class="btn btn-primary" style="flex:1;font-size:0.82rem;padding:8px 4px;background:var(--surface2);color:var(--ink)">📦 Purchase</button>
@@ -5695,7 +5708,7 @@ async function runDatabaseHealthCheck() {
       q('v_stock_reconciliation', `shop_id=eq.${shopId}&select=product_id,ledger_qty,lot_qty,difference`),
       q('v_product_stock',        `shop_id=eq.${shopId}&select=product_name,qty,stock_value`),
       KoshApi.rpc('shop_cash', { p_shop: shopId }),
-      q('v_due_totals',           `shop_id=eq.${shopId}&select=total_receivable,total_payable`)
+      q('v_due_totals',           `shop_id=eq.${shopId}&select=total_receivable,total_payable,total_loan_payable,total_supplier_payable,total_customer_receivable`)
     ]);
 
     // ---- the database auditing itself -----------------------------------
@@ -5717,8 +5730,10 @@ async function runDatabaseHealthCheck() {
       : null;
     const serverCash  = round2(Number(cash && cash[0] && cash[0].cash_in_hand) || 0);
     const serverStock = round2(stockRows.reduce((t, r) => t + (Number(r.stock_value) || 0), 0));
-    const serverRecv  = round2(Number(due && due[0] && due[0].total_receivable) || 0);
+    const serverRecv  = round2(Number(due && due[0] && due[0].total_customer_receivable) || 0);
     const serverPay   = round2(Number(due && due[0] && due[0].total_payable) || 0);
+    const serverLoan  = round2(Number(due && due[0] && due[0].total_loan_payable) || 0);
+    const serverSupp  = round2(Number(due && due[0] && due[0].total_supplier_payable) || 0);
 
     const compare = (label, appValue, serverValue) => {
       const diff = round2(Number(appValue) - Number(serverValue));
@@ -5730,19 +5745,21 @@ async function runDatabaseHealthCheck() {
       compare('Cash in hand', round2(view.cashInHand), serverCash);
       compare('Stock value', round2(view.stockValue), serverStock);
       compare('Customer due', round2(view.customerDueAll), serverRecv);
-      // A LOAN WAS COUNTED TWICE, AND THE CHECK BLAMED THE SCREEN FOR IT.
+      // A LOAN IS A DEBT, BUT IT IS NOT A SUPPLIER'S DEBT.
       //
-      // This line used to add the loans back on top of supplierDueAll, on the
-      // belief that the app kept them out of the supplier figure. It does not.
-      // Only the CREDIT PAGE separates them, and it does so from its own copy
-      // of the list. supplierCredits is every open payable bill (load-shop.js),
-      // loans included, so supplierDueAll already has them - and adding them
-      // again reported a shop whose only debt was a 15,580 loan as owing
-      // 31,160, exactly double, while every screen showed the right number.
+      // This check has been wrong in both directions. It once ADDED loans on
+      // top of supplierDueAll, believing the app kept them out; it did not, so
+      // a shop whose only debt was a 15,580 loan was reported as owing 31,160.
+      // The fix then compared one lump against another - correct arithmetic
+      // that could not tell which half was which.
       //
-      // Both sides count a loan as a payable, because that is what it is. So
-      // they are compared as they stand, with nothing added to either.
-      compare('Supplier due (incl. loans)', round2(view.supplierDueAll), serverPay);
+      // Since 59_loan_is_not_supplier_due.sql both sides itemise the debt the
+      // same way, so all three are checked: goods against goods, borrowed
+      // against borrowed, and the whole against the whole. If the parts drift
+      // while the total still agrees, this is what will say so.
+      compare('Supplier due (goods)', round2(view.supplierDueAll), serverSupp);
+      compare('Loan due', round2(view.loanDueAll), serverLoan);
+      compare('Total owed', round2(view.payableDueAll), serverPay);
     } else {
       checks.push(line('App figures', false, 'The calculation module did not load, so nothing could be compared.'));
     }
@@ -5803,7 +5820,9 @@ function runScenarioSuite() {
   check(PAGE_SIZE === 5, 'Expenses pagination size', 'Page size is set to 5', `Unexpected page size: ${PAGE_SIZE}`);
   const calc = getCentralCalculationBundle('daily', todayStr());
   const directCustDue = round2((data.credits || []).reduce((s, c) => s + getCreditDue(c), 0));
-  const directSuppDue = round2((data.supplierCredits || []).reduce((s, sc) => s + getSupplierDue(sc), 0));
+  // Goods only, because that is what supplierDueAll counts now. Including the
+  // loans here would report a mismatch this check itself created.
+  const directSuppDue = round2((data.supplierCredits || []).reduce((s, sc) => s + (sc && sc.isLoan ? 0 : getSupplierDue(sc)), 0));
   check(round2(calc.metrics.business.customerDueAll) === directCustDue, 'Central customer due consistency', `Engine=${fmt(calc.metrics.business.customerDueAll)} Direct=${fmt(directCustDue)}`, `Mismatch Engine=${fmt(calc.metrics.business.customerDueAll)} Direct=${fmt(directCustDue)}`);
   check(round2(calc.metrics.business.supplierDueAll) === directSuppDue, 'Central supplier due consistency', `Engine=${fmt(calc.metrics.business.supplierDueAll)} Direct=${fmt(directSuppDue)}`, `Mismatch Engine=${fmt(calc.metrics.business.supplierDueAll)} Direct=${fmt(directSuppDue)}`);
   // Same filter as the engine uses, or this check reports a mismatch it caused.
@@ -7922,18 +7941,28 @@ function getInventoryValueMapAsOf(dateLike) {
       return t && t.productId && !Number.isNaN(td) && !Number.isNaN(ud) && td <= ud;
     })
     .sort(fifoSortTx);
+  // A LOT'S RATE DOES NOT CHANGE WHEN PART OF IT IS SOLD.
+  //
+  // This used to take the value away in proportion and then derive a new rate
+  // from whatever was left - value ÷ qty, rounded again each time - so a lot
+  // sold off in pieces drifted away from the rate its goods were received at.
+  //
+  // The database does not do that. v_stock_value (05_views.sql) values what is
+  // left as round(qty_remaining × unit_cost, 2), from the rate stored on the lot
+  // and never touched. The two answers disagreed by a paisa on three products,
+  // and the check that runs on every load reported it, correctly:
+  //
+  //     Stock value  this device 378,165.64  database 378,165.63  −0.01
+  //
+  // Only the quantity moves now, and the value is worked out at the end the
+  // same way the database works it out.
   const consume = (lots, qtyNeeded) => {
     let remain = round2(Math.max(0, Number(qtyNeeded) || 0));
     for(const lot of lots) {
       if(remain <= 0.0001) break;
       if((lot.qty || 0) <= 0.0001) continue;
       const take = Math.min(lot.qty, remain);
-      const beforeQty = Number(lot.qty) || 0;
-      const beforeValue = Number(lot.value) || round2(beforeQty * (Number(lot.cost) || 0));
-      const takenValue = beforeQty > 0 ? round2((beforeValue * take) / beforeQty) : 0;
       lot.qty = round2(lot.qty - take);
-      lot.value = round2(beforeValue - takenValue);
-      lot.cost = lot.qty > 0 ? Number((lot.value / lot.qty).toFixed(6)) : (Number(lot.cost) || 0);
       remain = round2(remain - take);
     }
   };
@@ -7962,7 +7991,10 @@ function getInventoryValueMapAsOf(dateLike) {
   });
   const valueMap = new Map();
   lotsByProduct.forEach((lots, pid) => {
-    valueMap.set(pid, round2(lots.reduce((s, lot) => s + (Number(lot.value) || round2((Number(lot.qty) || 0) * (Number(lot.cost) || 0))), 0)));
+    // Rounded per lot and then added up - the order v_stock_value uses. Rounding
+    // only the total instead would put the paisa back.
+    valueMap.set(pid, round2(lots.reduce((s, lot) =>
+      s + round2((Number(lot.qty) || 0) * (Number(lot.cost) || 0)), 0)));
   });
   __inventoryValueCache.set(key, valueMap);
   if(__inventoryValueCache.size > 40) __inventoryValueCache.delete(__inventoryValueCache.keys().next().value);
@@ -11612,7 +11644,11 @@ function searchLinkedTx() {
              (displayDateTime(t.date) || '').toLowerCase().includes(q) ||
              party.toLowerCase().includes(q) ||
              String(t.id).includes(q) ||
-             String(t.billId||'').toLowerCase().includes(q);
+             String(t.billId||'').toLowerCase().includes(q) ||
+             // The old app's number for the same document, restored by
+             // 60_old_bill_numbers_restored.sql. A receipt printed before the
+             // move says INV-1200000133 and nothing else on this screen does.
+             String(t.legacyBillId||'').toLowerCase().includes(q);
     });
   }
 
@@ -13391,6 +13427,7 @@ const AB_LAST_KEY = 'autoBackupLastDate';
 <script src="./modules/inventory.js"></script>
 <script src="./modules/reports.js"></script>
 <script src="./modules/invoice.js"></script>
+<script src="./modules/statement.js"></script>
 <script src="./modules/payments.js"></script>
 <script src="./modules/credit-page.js"></script>
 <script src="./modules/entry-cart.js"></script>

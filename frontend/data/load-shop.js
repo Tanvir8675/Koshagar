@@ -170,6 +170,21 @@ window.KoshLoad = (function () {
         id: l.id, type: 'sale', date: s.occurred_at, localDate: s.business_date,
         productId: l.product_id, qty: num(l.qty_base),
         price: netUnitPrice(l.line_total, l.qty_base),
+        // THE RATE THAT WAS ASKED, BESIDE THE RATE THAT WAS CHARGED.
+        //
+        // getGrossUnitPriceExact() in ui/tx-render.js reads listPrice and falls
+        // back to price when it is missing - and it was missing on every row,
+        // because nothing here ever set it. So getDisplayLineTotal(), which
+        // exists to show the PRE-discount amount on a discounted bill, quietly
+        // recomputed the net amount instead and the discount had nowhere to
+        // appear. The invoice's "Sub Total" and "Discount" rows are derived from
+        // that difference, so both were dead code on real data.
+        //
+        // unit_price is the listed rate by the column's own definition -
+        // line_total is round(qty x unit_price, 2) - line_discount - so this is
+        // reading the number the database already holds, not deriving a new one.
+        // It is display only: no view, function or calculator reads listPrice.
+        listPrice: num(l.unit_price),
         entryUnitPrice: num(l.unit_price), lineDiscount: num(l.line_discount),
         cost: num(l.qty_base) > 0 ? r2(num(l.cogs_amount) / num(l.qty_base)) : 0,
         costTotal: num(l.cogs_amount),
@@ -225,6 +240,15 @@ window.KoshLoad = (function () {
         // bought at full price - the two are equal and the discount reads 0,
         // which is the truth about them.
         listUnitPrice: num(l.unit_price),
+        // What the line came to BEFORE the discount. The purchase report's
+        // "Distributor Discount — List X → Net Y" is the gap between this and
+        // `total`, and buildPurchaseReportAggregates reads it as grossAmount.
+        // Nothing set it, so gross always equalled net and that row read zero
+        // even on bills where the distributor really had taken money off.
+        //
+        // Derived from the two stored columns rather than from list x qty, so it
+        // cannot drift by a paisa from the amount actually recorded.
+        grossAmount: r2(num(l.line_total) + num(l.line_discount)),
         discountPercent: (num(l.unit_price) > 0 && num(l.qty_base) > 0)
           ? r2((num(l.line_discount) / (num(l.unit_price) * num(l.qty_base))) * 100)
           : 0,

@@ -157,41 +157,57 @@ KoshCalc._computeFinancialSnapshotUncached = function(periodType, periodDate) {
     purchasesRaw.reduce((s, t) => s + (Number(t.qty) || 0), 0)
     - purchaseReturnsRaw.reduce((s, t) => s + (Number(t.qty) || 0), 0)
   );
+  // The period figure splits the same way, and for the same reason: it feeds
+  // the dashboard's "Purchased (Cash)" card, and money borrowed this month was
+  // not stock bought this month.
+  const periodLoanDue = round2(
+    periodSupplierCredits.reduce((s, sc) => s + (sc && sc.isLoan ? getSupplierDueAsOf(sc, cutoffYmd) : 0), 0)
+  );
   const periodSupplierDue = round2(
-    periodSupplierCredits.reduce((s, sc) => s + getSupplierDueAsOf(sc, cutoffYmd), 0)
+    periodSupplierCredits.reduce((s, sc) => s + (sc && sc.isLoan ? 0 : getSupplierDueAsOf(sc, cutoffYmd)), 0)
   );
   const purchaseNetSpendNow = round2(purchaseCashOut + periodSupplierDue);
 
-  // ONE PERSON, ONE BALANCE.
+  // ONE FIGURE PER SIDE OF THE COUNTER, AND THE SAME ONE EVERY SCREEN SHOWS.
   //
-  // A customer who buys on credit and later returns something leaves two bills:
-  // a receivable for the purchase and a payable for the credit note. Adding the
-  // two lists up separately put that customer in both totals at once - their
-  // unpaid bill swelling "customers owe you", and the credit note they are owed
-  // swelling "you owe suppliers". On the first real shop that filed 1,602.00 of
-  // money owed to CUSTOMERS under "payable to suppliers".
+  // These used to be netted per person: someone owed 5,058 who was owed 6,200
+  // was counted once, as 1,142 of payable, and both headline figures fell by
+  // 5,058. Arithmetically defensible, and it made the report disagree with the
+  // credit page - which adds up bills, because a bill is what gets settled -
+  // by exactly that amount, with no way for the reader to tell which was which.
   //
-  // Nobody counts a person twice. If Rahim owes 500 and is owed 200, Rahim owes
-  // 300, and which column he lands in depends on the sign. 58_due_is_netted_per
-  // _party.sql makes the database answer the same way, so the two cannot drift.
+  // A bill is counted on the side that RAISED it, which is what the credit page
+  // has always done (sideOfBill in load-shop.js) and what fixes the problem
+  // 58_due_is_netted_per_party.sql was written for: a customer's credit note
+  // stays on the customer's side instead of swelling "you owe suppliers". That
+  // was the actual fault; netting was a heavier remedy than it needed.
   //
-  // Business worth is untouched: it uses customer due MINUS supplier due, and
-  // netting per party cannot change a difference of sums.
-  const netByParty = new Map();
-  const foldIn = (list, dueOf, sign) => (list || []).forEach((c) => {
-    // partyId is what the database joins on; the name is only for rows that
-    // predate it, and lowercased so a stray capital cannot split one person in
-    // two.
-    const key = c.partyId || `nm:${String(c.customerName || c.supplierName || '').trim().toLowerCase()}`;
-    netByParty.set(key, round2((netByParty.get(key) || 0) + sign * dueOf(c)));
-  });
-  foldIn(data.credits,         (c)  => getCreditDueAsOf(c, cutoffYmd),    1);
-  foldIn(data.supplierCredits, (sc) => getSupplierDueAsOf(sc, cutoffYmd), -1);
-  let customerDueAll = 0, supplierDueAll = 0;
-  netByParty.forEach((net) => {
-    if (net > 0) customerDueAll = round2(customerDueAll + net);
-    else if (net < 0) supplierDueAll = round2(supplierDueAll - net);
-  });
+  // So the shopkeeper now reads one customer-due figure and one supplier-due
+  // figure, and they are the same on the credit page, the dashboard and the
+  // report. 62_due_totals_by_side.sql makes the database answer the same way.
+  const sideOf = (c) => (typeof creditSideOf === 'function')
+    ? creditSideOf(c)
+    : (String(c && c.direction) === 'payable' ? 'supplier' : 'customer');
+  let customerDueAll = 0, supplierDueAll = 0, loanDueAll = 0;
+  let owedToCustomers = 0, owedBySuppliers = 0;
+  const sortInto = (c, due) => {
+    if (!(due > 0)) return;
+    const payable = String(c && c.direction) === 'payable';
+    if (c && c.isLoan) { loanDueAll = round2(loanDueAll + due); return; }
+    if (sideOf(c) === 'customer') {
+      if (payable) owedToCustomers = round2(owedToCustomers + due);
+      else customerDueAll = round2(customerDueAll + due);
+    } else {
+      if (payable) supplierDueAll = round2(supplierDueAll + due);
+      else owedBySuppliers = round2(owedBySuppliers + due);
+    }
+  };
+  (data.credits || []).forEach((c)  => sortInto(c,  getCreditDueAsOf(c, cutoffYmd)));
+  (data.supplierCredits || []).forEach((sc) => sortInto(sc, getSupplierDueAsOf(sc, cutoffYmd)));
+  // Worth still counts every open bill, whichever way round it runs, so a
+  // credit note or a supplier who owes the shop cannot fall out of it.
+  const payableDueAll = round2(supplierDueAll + loanDueAll + owedToCustomers);
+  const receivableDueAll = round2(customerDueAll + owedBySuppliers);
   const investmentInRaw = capitalInRaw.filter(t => String(t.capitalSource || 'investment') !== 'loan');
   const loanInRaw = capitalInRaw.filter(t => String(t.capitalSource || '') === 'loan');
   const investmentCashIn = round2(investmentInRaw.reduce((s, t) => s + (Number(t.total) || Number(t.cashPaid) || 0), 0));
@@ -253,8 +269,14 @@ KoshCalc._computeFinancialSnapshotUncached = function(periodType, periodDate) {
     netPurchaseValue,
     netPurchaseQty,
     periodSupplierDue,
+    periodLoanDue,
     customerDueAll,
     supplierDueAll,
+    loanDueAll,
+    payableDueAll,
+    receivableDueAll,
+    owedToCustomers,
+    owedBySuppliers,
     netCashDelta,
     totalIncomeBreakdown,
     totalCostBreakdown,
@@ -390,13 +412,27 @@ KoshCalc.buildFinancialView = function(periodType, periodDate, opts = {}) {
   const purchaseCashNow = round2(snap.purchaseCashPaid + (Number(snap.purchaseExtraCostCashOut) || 0) + snap.supplierDuePaidCashOut - round2(snap.purchaseReturnCashIn));
   // For report consistency, stock must be valued "as of" selected period end date.
   const stockValue = includeBusiness ? round2(getTotalInventoryValueAsOf(periodEndDate)) : 0;
+  // What customers owe for goods, what the shop owes suppliers for goods, and
+  // what it owes lenders - three separate figures, each counted on the side
+  // that raised the bill, which is what every other screen shows.
   const customerDueAll = round2(snap.customerDueAll || 0);
   const supplierDueAll = round2(snap.supplierDueAll || 0);
-  const netBusinessWorth = round2(cashInHand + stockValue + customerDueAll - supplierDueAll);
+  const loanDueAll = round2(snap.loanDueAll || 0);
+  // The unusual way round: a credit note the shop owes a customer, or a
+  // supplier who owes the shop. Rare, and never dropped from worth.
+  const owedToCustomers = round2(snap.owedToCustomers || 0);
+  const owedBySuppliers = round2(snap.owedBySuppliers || 0);
+  const payableDueAll = round2(snap.payableDueAll || 0);
+  const receivableDueAll = round2(snap.receivableDueAll || 0);
+  // Every open bill, whichever direction it runs. Unchanged to the paisa by the
+  // move away from netting: netting only decided which COLUMN a person landed
+  // in, and worth is a difference of the two columns.
+  const netBusinessWorth = round2(cashInHand + stockValue + receivableDueAll - payableDueAll);
   const view = {
     snap,
     openingCash,
     supplierDueOpen,
+    loanDueOpen: round2(snap.periodLoanDue || 0),
     cashIn,
     cashOut,
     totalInWithOpening,
@@ -406,6 +442,11 @@ KoshCalc.buildFinancialView = function(periodType, periodDate, opts = {}) {
     stockValue,
     customerDueAll,
     supplierDueAll,
+    loanDueAll,
+    payableDueAll,
+    receivableDueAll,
+    owedToCustomers,
+    owedBySuppliers,
     netBusinessWorth
   };
   __financialViewCache.set(viewCacheKey, view);
@@ -486,12 +527,21 @@ KoshCalc.buildFinancialUiMetrics = function(view) {
     business: {
       stockValue: round2(view.stockValue || 0),
       customerDueAll: round2(view.customerDueAll || 0),
+      // Goods delivered and cash borrowed, kept apart. payableDueAll is the two
+      // added back together, for anything that wants the single old figure.
       supplierDueAll: round2(view.supplierDueAll || 0),
+      loanDueAll: round2(view.loanDueAll || 0),
+      payableDueAll: round2(view.payableDueAll || 0),
+      receivableDueAll: round2(view.receivableDueAll || 0),
+      // The unusual way round, kept so nothing falls out of business worth.
+      owedToCustomers: round2(view.owedToCustomers || 0),
+      owedBySuppliers: round2(view.owedBySuppliers || 0),
       netBusinessWorth: round2(view.netBusinessWorth || 0)
     },
     dashboard: {
       purchaseCashOut,
-      supplierDueOpen
+      supplierDueOpen,
+      loanDueOpen: round2(view.loanDueOpen || 0)
     }
   };
 };

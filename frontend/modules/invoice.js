@@ -138,6 +138,10 @@ function buildInvoicePayloadFromTx(tx) {
 
   return {
     invoiceNo: buildInvoiceNo(first),
+    // What this same document was called before the move. Printed under the
+    // current number so a reprint can be laid beside the customer's own slip
+    // and read as one bill, not two. Empty for anything entered since.
+    legacyInvoiceNo: String(first.legacyBillId || ''),
     type,
     billId: first.billId || '',
     date,
@@ -199,7 +203,11 @@ function renderInvoiceHtml(inv) {
         <td style="border:1px solid #111;width:30mm;padding:3px 6px">Date:</td>
       </tr>
       <tr>
-        <td style="border:1px solid #111;padding:3px 6px">${escapeHtml(inv.invoiceNo)}</td>
+        <td style="border:1px solid #111;padding:3px 6px">${escapeHtml(inv.invoiceNo)}${
+          inv.legacyInvoiceNo
+            ? `<div style="font-size:10px">(old: ${escapeHtml(inv.legacyInvoiceNo)})</div>`
+            : ''
+        }</td>
         <td style="border:1px solid #111;padding:3px 6px">${escapeHtml(inv.dateTime || inv.date)}</td>
       </tr>
     </table>
@@ -258,7 +266,9 @@ function showInvoice(inv) {
   const modal = document.getElementById('invoiceModal');
   const sub = document.getElementById('invoiceModalSub');
   const preview = document.getElementById('invoicePreview');
-  if(sub) sub.textContent = `${inv.invoiceNo} - ${inv.dateTime || inv.date}`;
+  if(sub) sub.textContent = inv.legacyInvoiceNo
+    ? `${inv.invoiceNo} (old: ${inv.legacyInvoiceNo}) - ${inv.dateTime || inv.date}`
+    : `${inv.invoiceNo} - ${inv.dateTime || inv.date}`;
   if(preview) preview.innerHTML = activeInvoiceHtml;
   if(overlay) overlay.classList.add('active');
   if(modal) modal.style.display = 'block';

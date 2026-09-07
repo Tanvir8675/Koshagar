@@ -44,6 +44,8 @@ if (!DRY && (!URL_BASE || !KEY)) fail('SUPABASE_URL and SUPABASE_SERVICE_KEY mus
 
 function fail(msg) { console.error(`\n  ERROR: ${msg}\n`); process.exit(1); }
 const money = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+const q3 = (v) => Math.round((Number(v) || 0) * 1000) / 1000;
 
 // ---------------------------------------------------------------------------
 // REST helpers
@@ -322,6 +324,42 @@ const unattributed = [];
 let unknownPartyId = null;
 
 // ---------------------------------------------------------------------------
+// 5c. Historical sale returns that were not paid back in cash.
+//
+// THESE USED TO BE FOLDED INTO THE BILL THEY CAME FROM. THEY ARE NOT ANY MORE.
+//
+// The old app settled such a return by shrinking the original bill - the sold
+// quantities came down and so did the total. This file copied that, because
+// replaying them as standalone credit notes left Monir Uncle's bill 1,602.00
+// higher than the old book showed while the same 1,602.00 also sat there as
+// money to refund. Counted separately, he appeared to owe more and be owed
+// more than he was.
+//
+// TWO THINGS HAVE CHANGED SINCE, AND BETWEEN THEM THE REASON IS GONE:
+//
+//   * the bill is no longer taken from the old credit record. It is derived as
+//     total - cash (see "The RECORDED CASH is authoritative" below), so a full
+//     sale raises a full receivable and nothing is pre-reduced.
+//   * 58_due_is_netted_per_party.sql nets a party's two sides into one balance.
+//     The receivable and the credit note no longer stand side by side being
+//     added up; they cancel, which is what the old book was doing by hand.
+//
+// So the arithmetic now lands in the same place either way:
+//
+//     full sale 6,262.59 - cash 2,950.00 = receivable 3,312.59
+//     credit note                        =    payable 1,598.51
+//     netted per party                   =            1,714.08
+//
+// and 1,714.08 is exactly what folding produced. Same balance, and the history
+// survives: the bill still says what was sold on the 9th, and the return still
+// exists on the 19th instead of vanishing into the document it reversed.
+//
+// Cash refunds always went through post_return() and are unaffected.
+// ---------------------------------------------------------------------------
+const foldedSaleReturns = new Map();   // kept empty: nothing is folded any more
+const foldedReturnIds = new Set();
+
+// ---------------------------------------------------------------------------
 // 6. Replay every document in date order
 // ---------------------------------------------------------------------------
 const lineIdCache = new Map();     // old tx id -> new sale_line id
@@ -333,11 +371,15 @@ function baseUnitName(legacyProductId) {
   return upper(p?.unit);
 }
 function lineFor(t) {
+  const foldedQty = t.type === 'sale' ? Number(foldedSaleReturns.get(String(t.id)) || 0) : 0;
   const pid = prodId.get(String(t.productId));
   const entryUnit = upper(t.entryUnit);
   const isRealConversion = entryUnit && entryUnit !== baseUnitName(t.productId);
   const uid = isRealConversion ? unitId.get(entryUnit) : prodBaseUnit.get(String(t.productId));
-  const qtyEntered = isRealConversion && t.entryQty != null ? Number(t.entryQty) : Number(t.qty);
+  const qtyBase = Math.max(0, q3(Number(t.qty) - foldedQty));
+  const qtyEntered = isRealConversion && t.entryQty != null
+    ? Math.max(0, q3(Number(t.entryQty) - (foldedQty / Number(t.entryFactor || 1))))
+    : qtyBase;
   return {
     product_id: pid, unit_id: uid,
     qty_entered: qtyEntered,
@@ -431,6 +473,7 @@ for (const [key, lines] of ordered) {
       // Returns need the new sale/purchase line they reverse. Resolved lazily
       // because only a handful of documents have any.
       for (const l of lines) {
+        if (foldedReturnIds.has(String(l.id))) { skipped++; continue; }
         const origId = String(l.linkedTxId || '');
         const origLine = lineIdCache.get(origId);
         if (!origLine) { skipped++; failures.push({ key, why: `return ${l.id} has no resolvable original line (${origId})` }); continue; }
@@ -467,12 +510,14 @@ for (const [key, lines] of ordered) {
         }});
       }
     } else if (type === 'sale' || type === 'purchase') {
-      // Compute gross exactly as the database will, so the cap below compares
-      // like with like. Some bills carry line totals that are already net of the
-      // bill discount, others carry gross - billNetTotal settles which.
+      // Compute the document total exactly as the database will. In the old
+      // data, this is already the charged amount: bill-level discounts were
+      // spread into each line's stored price before the transaction was saved.
       const gross = lines.reduce((s, l) => {
+        const foldedQty = type === 'sale' ? Number(foldedSaleReturns.get(String(l.id)) || 0) : 0;
+        const qty = Math.max(0, q3(Number(l.qty || 0) - foldedQty));
         const price4 = Math.round(Number(l.price || 0) * 10000) / 10000;   // numeric(18,4)
-        return s + Math.round(Number(l.qty || 0) * price4 * 100) / 100;
+        return s + Math.round(qty * price4 * 100) / 100;
       }, 0);
       // A STALE HEADER IS NOT A DISCOUNT, AND NOT A PAYMENT EITHER.
       //
@@ -482,29 +527,32 @@ for (const [key, lines] of ordered) {
       // still describe the bill as it was first saved. Eleven documents in the
       // first real shop were in exactly that state.
       //
-      // Deriving the discount as gross - billNetTotal therefore invented
-      // discounts that were never given: 780 on one purchase whose quantity had
-      // been corrected upward, 1,625 on another. That shrank the bill, and the
-      // shrunken bill then failed the database's own guard - cash may not exceed
-      // the goods - so the excess cash was quietly dropped. 6,026.22 of real
-      // money went missing that way, which is why the imported cash did not
-      // match the old app's.
-      //
-      // billDiscountTotal is the bill's OWN statement of what was given away,
-      // and it is the one figure of the four that cannot be stale in a way that
-      // matters: if it says nothing was discounted, nothing was, and any gap
-      // between the lines and billNetTotal is the header being out of date.
-      //
       // The cash comes from the lines for the same reason. billPaidTotal counts
       // money against lines that may since have been deleted; the surviving
       // lines carry what was actually paid against what actually remains.
-      const billNet = head.billNetTotal != null ? Number(head.billNetTotal) : gross;
-      const declared = Math.round(Number(head.billDiscountTotal || 0) * 100) / 100;
-      const discount = declared > 0
-        ? Math.max(0, Math.round((gross - billNet) * 100) / 100)
-        : 0;
+      // THE DISCOUNT IS ALREADY IN THE PRICES. TAKING IT OFF AGAIN TAKES IT TWICE.
+      //
+      // The old app does not hold a bill discount to one side; it spreads it
+      // across the lines and stores the reduced rate on each one. A line that
+      // lists at 45 and was discounted to 43.88 is written down as 43.88, with
+      // the 1.12 recorded beside it as lineDiscount. So the line totals ALREADY
+      // add up to what the customer was charged.
+      //
+      // Counted across the shop's whole history: of the 26 bills carrying a
+      // discount, 23 have line prices that add up to billNetTotal and NOT ONE
+      // adds up to billGrossTotal. The remaining three have headers that no
+      // longer match their own lines at all - bills edited after saving, which
+      // leaves all three header figures describing a document that no longer
+      // exists.
+      //
+      // Subtracting billNetTotal on top of that charged a discount twice. It
+      // only ever bit on one bill, by 2.59 - because on the 23 honest ones the
+      // subtraction came to nothing - and on that one it was not a discount at
+      // all but a stale header, and it left a customer owing 180.90 where his
+      // shopkeeper's book says 183.49.
       const paid = Math.round(lines.reduce((s, l) => s + Number(l.cashPaid || 0), 0) * 100) / 100;
-      const net = Math.round((gross - discount) * 100) / 100;
+      const discount = 0;
+      const net = gross;
 
       // The credit record, when one exists, is authoritative for both the party
       // and the amount owed.
@@ -582,7 +630,7 @@ for (const [key, lines] of ordered) {
         bill_discount: discount,
         cash_paid: cash,
         note: norm(head.reason),
-        lines: lines.map(lineFor)
+        lines: lines.map(lineFor).filter((l) => Number(l.qty_entered) > 0)
       };
       if (type === 'purchase') {
         payload.extra_cost = extraCost;
@@ -689,12 +737,11 @@ let payCount = 0;
 // room is worked out first - what the bill really needs, less what is already
 // recorded against it - and the payment grows into that and no further.
 //
-// What the bill really needs is its own total plus any return that was handed
-// back in CASH: cash out of the drawer settles nothing on the bill, so the
-// customer still owes the whole of it. A return that was not refunded raises a
-// credit note instead, and that is already accounted for.
+// What the bill really needs is its own imported total plus any return that was
+// handed back in CASH: cash out of the drawer settles nothing on the bill, so
+// the customer still owes the whole of it. Non-cash historical returns have
+// already been folded into that imported total above.
 // =========================================================================
-const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 const CLIPPED = /adjusted overpayment from [^0-9]*([\d,]+(?:\.\d+)?) to /i;
 
 const cashBackOnCredit = new Map();   // creditId -> cash handed back on its bill

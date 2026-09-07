@@ -521,10 +521,17 @@ window.KoshTotals = (function () {
   function compareSnapshot(metrics) {
     const b = metrics && metrics.business;
     if (!b) return [];
+    // Supplier due is compared against supplier_payable, not payable: both
+    // sides now keep borrowed cash out of it, and comparing the goods figure
+    // with the whole debt would report a mismatch neither side has
+    // (59_loan_is_not_supplier_due.sql).
     return [
       ['Stock value',   num(b.stockValue),      'stock_value'],
-      ['Customer due',  num(b.customerDueAll),  'receivable'],
-      ['Supplier due',  num(b.supplierDueAll),  'payable'],
+      ['Customer due',  num(b.customerDueAll),  'customer_receivable'],
+      ['Supplier due',  num(b.supplierDueAll),  'supplier_payable'],
+      ['Loan due',      num(b.loanDueAll),      'loan_payable'],
+      ['Total owed',    num(b.payableDueAll),   'payable'],
+      ['Total owed to you', num(b.receivableDueAll), 'receivable'],
       ['Business worth', num(b.netBusinessWorth), 'business_worth']
     ];
   }

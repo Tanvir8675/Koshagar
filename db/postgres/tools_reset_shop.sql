@@ -21,7 +21,7 @@
 --   * the confirmation phrase must be typed in full.
 --   * it prints what it deleted, per table.
 --
--- HOW TO RUN (Supabase SQL Editor, which runs as service_role):
+-- HOW TO RUN (Supabase SQL Editor or service key):
 --
 --   select * from reset_shop_data(
 --     '00000000-0000-0000-0000-000000000000'::uuid,   -- the shop to empty
@@ -52,6 +52,11 @@ declare
     'audit_log'
   ];
 begin
+  if not is_backend_session() then
+    raise exception
+      'BACKEND_ONLY: run this from the Supabase SQL editor or with the service key. It is not reachable from the app.';
+  end if;
+
   if p_confirm is distinct from 'DELETE EVERYTHING IN THIS SHOP' then
     raise exception
       'NOT_CONFIRMED: pass the exact phrase DELETE EVERYTHING IN THIS SHOP as the second argument.';
@@ -59,6 +64,10 @@ begin
   if not exists (select 1 from shops where id = p_shop) then
     raise exception 'NO_SUCH_SHOP: % is not a shop in this database.', p_shop;
   end if;
+
+  -- Open the posted-document delete guard for this transaction only. Any error
+  -- below rolls the setting back with the deletes, so it cannot be left open.
+  perform set_config('koshagar.purge_active', 'on', true);
 
   foreach v_t in array v_tables loop
     -- A table that a later migration has not created yet is skipped rather
@@ -74,6 +83,7 @@ begin
   -- Products, units, parties and members are KEPT. The import matches products
   -- by legacy_id and parties by phone, so leaving them costs nothing and losing
   -- them would take the account's access with it.
+  perform set_config('koshagar.purge_active', 'off', true);
   return;
 end $$;
 

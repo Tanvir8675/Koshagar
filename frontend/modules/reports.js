@@ -36,7 +36,11 @@ function renderSaleReportTxList() {
         return (p?.name || '').toLowerCase().includes(saleTxQ) ||
                (p?.category || '').toLowerCase().includes(saleTxQ) ||
                (t.customer || '').toLowerCase().includes(saleTxQ) ||
-               String(t.billId || '').toLowerCase().includes(saleTxQ);
+               String(t.billId || '').toLowerCase().includes(saleTxQ) ||
+               // The number the customer's own receipt carries. Their slip says
+               // INV-1200000133; the shop's copy is now INV-2026-000355, and
+               // without this the person holding the paper cannot be helped.
+               String(t.legacyBillId || '').toLowerCase().includes(saleTxQ);
       })
     : allTxns;
   const feed = [
@@ -62,7 +66,10 @@ function renderPurchaseReportTxList() {
         return (p?.name || '').toLowerCase().includes(purchTxQ) ||
                (p?.category || '').toLowerCase().includes(purchTxQ) ||
                (t.supplier || '').toLowerCase().includes(purchTxQ) ||
-               String(t.billId || '').toLowerCase().includes(purchTxQ);
+               String(t.billId || '').toLowerCase().includes(purchTxQ) ||
+               // The number this purchase carried in the old app, so the
+               // supplier's paperwork still finds the shop's copy.
+               String(t.legacyBillId || '').toLowerCase().includes(purchTxQ);
       })
     : allTxns;
   const feed = [
@@ -152,8 +159,29 @@ function renderSaleReport() {
         </div>
       </div>`;
   const periodStockValue = pickPos('stock_value', metrics.business.stockValue);
-  const totalCustomerDue = pickPos('receivable', metrics.business.customerDueAll);
-  const totalSupplierDue = pickPos('payable', metrics.business.supplierDueAll);
+  const totalCustomerDue = pickPos('customer_receivable', metrics.business.customerDueAll);
+  // Goods and borrowed cash, on their own lines. Both are subtracted below, so
+  // the four rows still add up to Net Business Worth exactly as before - the
+  // total has not moved, it has been itemised (59_loan_is_not_supplier_due.sql).
+  const totalSupplierDue = pickPos('supplier_payable', metrics.business.supplierDueAll);
+  const totalLoanDue     = pickPos('loan_payable',     metrics.business.loanDueAll);
+  // WHY THIS BLOCK CAN DISAGREE WITH THE CREDIT PAGE, SAID ON THE PAGE ITSELF.
+  //
+  // These two figures count each person once - what they owe less what they are
+  // owed. The credit page adds up bills instead, because a bill is what gets
+  // settled, and shows both sides of such a person in full. Both are right and
+  // they differ by exactly the amount that cancelled.
+  //
+  // Rather than leave the reader to work that out, the amount and the people
+  // are named underneath. Nobody is named in the code: it is whoever is on both
+  // sides of the counter on the selected date, and the line disappears when
+  // that is nobody - which is every shop until it is not.
+  // NO EXPLANATION IS NEEDED WHEN THE NUMBERS AGREE.
+  //
+  // A sentence used to sit here explaining why this block disagreed with the
+  // Credit page. The right answer was to stop disagreeing: both now count a
+  // bill on the side that raised it, so the same three figures appear on every
+  // screen and there is nothing left to explain.
   const periodNetBusinessWorth = pickPos('business_worth', metrics.business.netBusinessWorth);
   const periodExtraExpenses = pick('expense_out', metrics.cash.extraExpensesTotal || 0);
   const periodExtraExpensesList = metrics.cash.extraExpensesList || [];
@@ -228,6 +256,7 @@ function renderSaleReport() {
         <div class="report-row" style="padding:7px 0"><div style="font-size:0.8rem;color:var(--ink2)">Stock Value (Current Inventory)</div><div style="font-weight:700;color:var(--blue)">+${fmt(periodStockValue)}</div></div>
         <div class="report-row" style="padding:7px 0"><div style="font-size:0.8rem;color:var(--ink2)">Customer Due (As of selected date)</div><div style="font-weight:700;color:var(--green)">+${fmt(totalCustomerDue)}</div></div>
         <div class="report-row" style="padding:7px 0"><div style="font-size:0.8rem;color:var(--ink2)">Supplier Due (As of selected date)</div><div style="font-weight:700;color:var(--red)">-${fmt(totalSupplierDue)}</div></div>
+        ${totalLoanDue > 0 ? `<div class="report-row" style="padding:7px 0"><div style="font-size:0.8rem;color:var(--ink2)">Loan Due (As of selected date)</div><div style="font-weight:700;color:var(--red)">-${fmt(totalLoanDue)}</div></div>` : ''}
         <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px dashed var(--border);margin-top:6px;padding-top:8px">
           <div style="font-size:0.84rem;font-weight:700">Net Business Worth</div>
           <div style="font-weight:700;font-family:'Instrument Serif',serif;font-size:1.1rem;color:${periodNetBusinessWorth>=0?'var(--green)':'var(--red)'}">${fmt(periodNetBusinessWorth)}</div>
@@ -540,7 +569,9 @@ function renderLedgerReport() {
   const businessCapital = round2(openingCash + investmentIn - totalWithdrawal);
   const businessWorth = pick(srvPos, 'business_worth', round2(Number(business.netBusinessWorth) || 0));
   const customerCredit = pick(srvPos, 'receivable', round2(Number(business.customerDueAll) || 0));
-  const supplierCredit = pick(srvPos, 'payable', round2(Number(business.supplierDueAll) || 0));
+  // Goods only, on both sides of the comparison. What is borrowed is loanDue,
+  // worked out below from the loan ledger itself.
+  const supplierCredit = pick(srvPos, 'supplier_payable', round2(Number(business.supplierDueAll) || 0));
   const netCreditPosition = round2(customerCredit - supplierCredit);
   const extraExpense = pick(srvCash, 'expense_out', round2(Number(cash.extraExpensesTotal) || 0));
   const srvEarned = window.KoshTotals
@@ -578,8 +609,8 @@ function renderLedgerReport() {
     ${stat('Business Capital', businessCapital, businessCapital >= 0 ? 'green' : 'red', `Opening cash ${fmt(openingCash)} + investment - withdrawal`)}
     ${stat('Business Worth', businessWorth, businessWorth >= 0 ? 'green' : 'red', `Cash ${fmt(cashInHand)} + stock ${fmt(stockValue)} + customer due - supplier due`)}
     ${stat('Total Customer Credit', customerCredit, 'green', 'Receivable from customers')}
-    ${stat('Total Supplier Credit', supplierCredit, 'red', 'Payable to suppliers')}
-    ${stat('Net Credit Position', netCreditPosition, netCreditPosition >= 0 ? 'green' : 'red', 'Customer due - supplier due')}
+    ${stat('Total Supplier Credit', supplierCredit, 'red', 'Payable to suppliers for goods')}
+    ${stat('Net Credit Position', netCreditPosition, netCreditPosition >= 0 ? 'green' : 'red', 'Customer due - supplier due (loans shown separately)')}
     ${stat('Total Extra Expense', extraExpense, extraExpense > 0 ? 'red' : 'green')}
     ${stat('Total Withdrawal', totalWithdrawal, totalWithdrawal > 0 ? 'red' : 'green', `Owner withdrawal ${fmt(withdrawals)}${capitalOut > 0 ? ` + capital out ${fmt(capitalOut)}` : ''}`)}
     ${stat('Total Investment', investmentIn, 'green')}
@@ -589,26 +620,24 @@ function renderLedgerReport() {
     ${stat('Net Profit / Loss', netProfitLoss, netProfitLoss >= 0 ? 'green' : 'red', 'After extra expense and damages')}
   `;
 
-  // THE LOAN IS INSIDE "SUPPLIER DUE" AND WAS NEVER NAMED THERE.
+  // THE LOAN NOW STANDS BESIDE SUPPLIER DUE, NOT INSIDE IT.
   //
-  // party_bills does not separate them - a loan raises a payable like a bill
-  // for goods does - so the server's payable figure has always carried the
-  // loan. The row said "Money you owe suppliers", which is not what the number
-  // means, and the loan itself appeared nowhere in this table at all.
+  // It used to be inside: party_bills raises a payable for a loan exactly as it
+  // does for goods, so the server's payable figure carried both and this row -
+  // labelled "Money you owe suppliers" - was neither. The loan was then listed
+  // underneath as a breakdown of the row above.
   //
-  // It is listed on its own line and the line above says so, rather than being
-  // subtracted out: the total is right, and now it is also legible. Nothing is
-  // counted twice - the loan row is a breakdown of the row above it, which is
-  // what the note says in as many words.
+  // 59_loan_is_not_supplier_due.sql splits the figure at the source, so the two
+  // are now separate amounts rather than a total and a part of it. A supplier
+  // is paid for goods delivered; a lender is repaid cash handed over. Both are
+  // subtracted from what the shop is worth, and neither is counted twice.
   const rows = [
     ['Cash in Hand', cashInHand, 'Expected closing cash for selected date'],
     ['Stock Value', stockValue, 'Current inventory value as of selected date'],
     ['Customer Due', customerCredit, 'Money customers owe you'],
-    ['Supplier Due', supplierCredit, loanDue > 0
-      ? 'Money you owe - suppliers and loans together'
-      : 'Money you owe suppliers'],
+    ['Supplier Due', supplierCredit, 'Money you owe suppliers for goods'],
     ...(loanDue > 0
-      ? [['— of which loan', loanDue, 'Borrowed money still owed, part of the figure above']]
+      ? [['Loan Due', loanDue, 'Borrowed money still to be repaid — not supplier due']]
       : []),
     ['Investment In', investmentIn, 'Capital added in selected period'],
     ['Withdrawal / Drawings', totalWithdrawal, 'Owner withdrawals plus capital out'],
