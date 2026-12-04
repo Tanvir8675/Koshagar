@@ -109,6 +109,14 @@ function creditGroupWords(group, side) {
   };
 }
 
+// One line under a bill card when part of it has come back - read from the
+// database's per-line return figures for that bill's lines.
+function billReturnFooterFor(kind, billId) {
+  if(!billId || typeof billReturnFooter !== 'function') return '';
+  const text = billReturnFooter((data.transactions || []).filter(t => t.type === kind && String(t.billId || '') === String(billId)));
+  return text ? `<div style="margin-top:5px;font-size:0.7rem;font-weight:700;color:var(--ink2);padding:4px 7px;background:var(--surface2);border-radius:6px">${text}</div>` : '';
+}
+
 function buildCreditPageMetrics(creditPartyMode, creditFilter, query) {
   const centralCredit = buildCreditMetrics('daily', todayStr());
   // WHICH TAB A BILL BELONGS IN IS ABOUT THE PARTY, NOT THE DIRECTION.
@@ -374,6 +382,7 @@ function renderCreditPage() {
                 <div style="font-size:0.78rem;color:${bSettled?'var(--green)':'var(--red)'};font-weight:700">${bSettled?'✅ Settled':`Due: ${fmt(bDue)}`}</div>
               </div>
             </div>
+            ${sc.isLoan ? '' : billReturnFooterFor('purchase', sc.billId)}
             ${scProdBreakdown}
             ${scHistHtml}
             <div style="display:flex;gap:8px;margin-top:7px">
@@ -454,6 +463,7 @@ function renderCreditPage() {
               <div style="font-size:0.78rem;color:${bSettled?'var(--green)':'var(--red)'};font-weight:700">${bSettled?'✅ Settled':`Due: ${fmt(due)}`}</div>
             </div>
           </div>
+          ${billReturnFooterFor('sale', credit.billId)}
           ${cProdBreakdown}
           ${histHtml}
           <div style="display:flex;gap:8px;margin-top:7px">

@@ -28,7 +28,7 @@ test('return comments and printed invoice share database summary including fract
     for(const selector of ['#test-row','#test-invoice']){
      const text=await page.locator(selector).innerText();
      assert.match(text,/Returned: 0.125 KG/);assert.match(text,/Remaining: 0.875 KG/);
-     assert.match(text,/Return amount:.*12.5/);assert.match(text,/Remaining goods value:.*87.5/);
+     assert.match(text,/Returned .*(.*12.5.*)/);assert.match(text,/Left .*(.*87.5.*)/);
      assert.match(text,/not bill due/);
     }
     await page.evaluate(()=>{const t=data.transactions[0];t.returnSummary=null;document.getElementById('test-row').innerHTML=txRow(getNetTxView(t));});

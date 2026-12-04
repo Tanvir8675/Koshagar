@@ -104,8 +104,33 @@ function returnSummaryLabel(tx, returnedQty, remainingQty, unit) {
     ['returned_qty','returned_amount','remaining_qty','remaining_amount'].every(k =>
       s[k] !== null && s[k] !== undefined && s[k] !== '' && Number.isFinite(Number(s[k])));
   const u = escapeHtml(String(unit));
-  if(!valid) return `Returned: ${escapeHtml(String(returnedQty))} ${u} · Remaining: ${escapeHtml(String(remainingQty))} ${u} · Return amounts unavailable — reload online`;
-  return `Returned: ${escapeHtml(String(Number(s.returned_qty)))} ${u} · Return amount: ${fmt(Number(s.returned_amount))}<br>Remaining: ${escapeHtml(String(Number(s.remaining_qty)))} ${u} · Remaining goods value: ${fmt(Number(s.remaining_amount))} (not bill due)`;
+  const bn = typeof currentLang !== 'undefined' && currentLang === 'bn';
+  if(!valid) return bn
+    ? `↩️ ফেরত ${escapeHtml(String(returnedQty))} ${u} · রইল ${escapeHtml(String(remainingQty))} ${u} · টাকার হিসাব পেতে অনলাইনে রিলোড করুন`
+    : `↩️ Returned ${escapeHtml(String(returnedQty))} ${u} · Left ${escapeHtml(String(remainingQty))} ${u} · Return amounts unavailable — reload online`;
+  // One short line, every figure from the database (v_return_line_summary).
+  const rq = escapeHtml(String(Number(s.returned_qty))), lq = escapeHtml(String(Number(s.remaining_qty)));
+  return bn
+    ? `↩️ ফেরত ${rq} ${u} (${fmt(Number(s.returned_amount))}) · রইল ${lq} ${u} (${fmt(Number(s.remaining_amount))})`
+    : `↩️ Returned ${rq} ${u} (${fmt(Number(s.returned_amount))}) · Left ${lq} ${u} (${fmt(Number(s.remaining_amount))})`;
+}
+
+// The bill as a whole after its returns, in one line: what was returned in all,
+// and what the bill comes to now. The original bill is never changed; this only
+// reads the database's per-line figures and adds them up. Empty when nothing on
+// the bill has been returned, or when a figure is missing.
+function billReturnFooter(lineTxs) {
+  const lines = (lineTxs || []).filter(Boolean);
+  const sums = lines.map(t => t.returnSummary).filter(s => s && ['eligible_amount','returned_amount'].every(k => Number.isFinite(Number(s[k]))));
+  if(!lines.length || sums.length !== lines.length) return '';
+  const original = sums.reduce((a, s) => a + Number(s.eligible_amount), 0);
+  const returned = sums.reduce((a, s) => a + Number(s.returned_amount), 0);
+  if(!(returned > 0.004)) return '';
+  const now = Math.round((original - returned) * 100) / 100;
+  const bn = typeof currentLang !== 'undefined' && currentLang === 'bn';
+  return bn
+    ? `↩️ এই বিলে মোট ফেরত ${fmt(returned)} · এখনকার বিল ${fmt(now)} (আসল ${fmt(original)})`
+    : `↩️ Returned on this bill ${fmt(returned)} · Bill now ${fmt(now)} (was ${fmt(original)})`;
 }
 
 function getTxCustomerName(tx) {

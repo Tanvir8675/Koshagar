@@ -200,6 +200,11 @@ function renderInvoiceHtml(inv) {
       <td style="height:17px;padding:2px 5px;border:1px solid #111;text-align:center;vertical-align:middle">${fmt(v.lineTotal)}</td>
     </tr>${returnNote}`;
   }).join('');
+  // The bill as it stands after its returns, in one line; the lines above stay as billed.
+  const returnFooterText = typeof billReturnFooter === 'function' ? billReturnFooter(inv.lines) : '';
+  const returnFooterRow = returnFooterText
+    ? `<tr><td colspan="5" style="padding:4px 6px;border:1px solid #111;font-size:11px;font-weight:bold;text-align:left">${returnFooterText}</td></tr>`
+    : '';
   return `<div id="printInvoiceRoot" style="font-family:Arial, Helvetica, sans-serif;color:#000;background:#fff;width:190mm;min-height:270mm;margin:0 auto;box-sizing:border-box;padding:22mm 18mm 18mm">
     <div style="display:grid;grid-template-columns:40mm 1fr 40mm;align-items:start;margin-bottom:6mm">
       <div><img src="${logoSrc}" alt="Logo" style="display:block;width:32mm;height:32mm;object-fit:contain"></div>
@@ -248,7 +253,7 @@ function renderInvoiceHtml(inv) {
           <th style="text-align:center;padding:3px;border:1px solid #111;width:30mm;font-weight:400">Total<br>(BDT)</th>
         </tr>
       </thead>
-      <tbody>${rows}</tbody>
+      <tbody>${rows}${returnFooterRow}</tbody>
     </table>
 
     <div style="display:grid;grid-template-columns:1fr 50mm;margin-top:10mm">

@@ -2366,6 +2366,8 @@ const I18N = {
 };
 
 const PHRASE_BN = {
+  'Items on this bill — type how many go back': 'এই বিলের আইটেম — কয়টা ফেরত যাচ্ছে লিখুন',
+  'Item': 'আইটেম', 'Can return': 'ফেরতযোগ্য', 'Return now': 'এখন ফেরত', 'Return all': 'সব ফেরত', 'Returning': 'ফেরত যাচ্ছে',
   // —— Product setup form labels (English-only in markup; translated here for BN) ——
   '(optional)': '(ঐচ্ছিক)',
   '(optional — e.g. 109, 0.75mm)': '(ঐচ্ছিক — যেমন 109, 0.75mm)',
@@ -12084,6 +12086,7 @@ function selectLinkedTx(txId) {
   }
   syncLinkedReturnPrice();
   updatePreview();
+  renderReturnBillLines(txBase);
 }
 
 function clearLinkedTx() {
@@ -12092,12 +12095,171 @@ function clearLinkedTx() {
   document.getElementById('linkedTxResults').style.display='none';
   const hint = document.getElementById('linkedTxPriceHint');
   if(hint) hint.textContent = '';
+  hideReturnBillLines();
+}
+
+// —— RETURN SEVERAL ITEMS OF ONE BILL AT ONCE ——————————————————————————————————
+// Picking any line of a bill lists every line of that bill with what can still be
+// returned. The shopkeeper types a quantity against each item going back and
+// saves once: one return document with many lines, which post_return has always
+// accepted. The database prices each line from the original bill and decides the
+// due/cash split, exactly as for a single line.
+function returnableQtyOf(tx) {
+  const s = tx && tx.returnSummary;
+  if(s && String(s.line_id) === String(tx.id) && Number.isFinite(Number(s.remaining_qty))) {
+    return roundQuantity(Math.max(0, Number(s.remaining_qty)));
+  }
+  return roundQuantity(Math.max(0, Number((getNetTxView(tx) || {}).qty) || 0));
+}
+
+function billSiblingLines(tx) {
+  if(!tx || !tx.billId) return [tx].filter(Boolean);
+  return data.transactions
+    .filter(t => t.type === tx.type && String(t.billId || '') === String(tx.billId))
+    .sort((a, b) => (Number(a.docLineNo) || 0) - (Number(b.docLineNo) || 0));
+}
+
+function hideReturnBillLines() {
+  const box = document.getElementById('returnBillLines');
+  if(!box || box.dataset.active !== '1') return;
+  box.dataset.active = '0';
+  box.innerHTML = '';
+  box.style.display = 'none';
+  // The single-item boxes are needed again once no bill is listed.
+  if(entryType !== 'capital-in' && entryType !== 'capital-out') {
+    ['productRow', 'qtyRow'].forEach(id => { const el = document.getElementById(id); if(el) el.style.display = 'block'; });
+  }
+}
+
+function renderReturnBillLines(selectedTx) {
+  const lines = billSiblingLines(selectedTx);
+  let box = document.getElementById('returnBillLines');
+  if(!box) {
+    box = document.createElement('div');
+    box.id = 'returnBillLines';
+    document.getElementById('linkedTxSelected').insertAdjacentElement('afterend', box);
+  }
+  if(lines.length < 2) { hideReturnBillLines(); return; }
+  const returnType = selectedTx.type === 'sale' ? 'sale-return' : 'purchase-return';
+  const rows = lines.map(t => {
+    const p = getProd(t.productId);
+    const left = returnableQtyOf(t);
+    const prefill = String(t.id) === String(selectedTx.id) && left > 0 ? left : '';
+    return `<tr>
+      <td style="padding:5px 4px;font-weight:600">${escapeHtml(p?.name || '?')}<div style="font-size:0.68rem;color:var(--ink2);font-weight:400">${fmt(getLinkedReturnExactTotal(t, returnType, Number(t.qty) || 0) / Math.max(Number(t.qty) || 1, 0.0001))} / ${escapeHtml(p?.unit || '')}</div></td>
+      <td style="padding:5px 4px;text-align:right;white-space:nowrap">${left} ${escapeHtml(p?.unit || '')}</td>
+      <td style="padding:5px 4px;text-align:right"><input type="number" min="0" step="0.001" data-line="${t.id}" data-left="${left}" value="${prefill}" ${left > 0 ? '' : 'disabled'} oninput="updateReturnBillTotal()" style="width:80px;padding:5px 6px;border:1.5px solid var(--border);border-radius:7px;text-align:right"></td>
+    </tr>`;
+  }).join('');
+  box.innerHTML = `<div style="margin-top:8px;padding:10px 12px;background:var(--surface2);border:1.5px solid var(--border);border-radius:10px">
+    <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:var(--ink2);margin-bottom:6px">${trPhrase('Items on this bill — type how many go back')}</div>
+    <table style="width:100%;border-collapse:collapse;font-size:0.8rem">
+      <thead><tr style="color:var(--ink2);font-size:0.7rem"><th style="text-align:left;padding:3px 4px">${trPhrase('Item')}</th><th style="text-align:right;padding:3px 4px">${trPhrase('Can return')}</th><th style="text-align:right;padding:3px 4px">${trPhrase('Return now')}</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px">
+      <button type="button" class="btn btn-primary" style="flex:0 0 auto;padding:6px 12px;background:var(--ink2)" onclick="fillReturnBillAll()">${trPhrase('Return all')}</button>
+      <b id="returnBillTotal" style="color:var(--gold)"></b>
+    </div>
+  </div>`;
+  box.dataset.active = '1';
+  box.dataset.returnType = returnType;
+  box.style.display = 'block';
+  // One table replaces the single product / quantity boxes for this bill.
+  ['productRow', 'qtyRow'].forEach(id => { const el = document.getElementById(id); if(el) el.style.display = 'none'; });
+  document.getElementById('preview').style.display = 'none';
+  updateReturnBillTotal();
+}
+
+function readReturnBillLines() {
+  const box = document.getElementById('returnBillLines');
+  return [...(box ? box.querySelectorAll('input[data-line]') : [])].map(input => ({
+    tx: data.transactions.find(t => String(t.id) === String(input.dataset.line)),
+    left: Number(input.dataset.left) || 0,
+    raw: input.value.trim(),
+    qty: roundQuantity(Number(input.value) || 0)
+  }));
+}
+
+// A preview of what goes back. The database works out the real amounts and the
+// due/cash split when it saves, and the result box shows those.
+function updateReturnBillTotal() {
+  const box = document.getElementById('returnBillLines');
+  const out = document.getElementById('returnBillTotal');
+  if(!box || !out) return;
+  const total = round2(readReturnBillLines().reduce((s, l) =>
+    s + (l.tx && l.qty > 0 ? getLinkedReturnExactTotal(l.tx, box.dataset.returnType, Math.min(l.qty, l.left)) : 0), 0));
+  out.textContent = total > 0 ? `${trPhrase('Returning')} ${fmt(total)}` : '';
+}
+
+function fillReturnBillAll() {
+  const box = document.getElementById('returnBillLines');
+  if(!box) return;
+  box.querySelectorAll('input[data-line]').forEach(input => { if(!input.disabled) input.value = input.dataset.left; });
+  updateReturnBillTotal();
+}
+
+async function submitBillReturn(entryDate) {
+  if(!entryDate) { toast('⚠️ Select a date'); return; }
+  if(!(await requireMonthUnlockOverride(entryDate, 'return save'))) return;
+  const box = document.getElementById('returnBillLines');
+  const returnType = box.dataset.returnType;
+  const picked = readReturnBillLines();
+  if(picked.some(l => l.raw !== '' && !(Number(l.raw) >= 0))) { toast('⚠️ Quantity must be greater than 0'); return; }
+  const going = picked.filter(l => l.tx && l.qty > 0);
+  if(!going.length) { toast('⚠️ Type how many of at least one item are coming back.'); return; }
+  for(const l of going) {
+    const v = validateLinkedReturnQty({ linkedTxId: l.tx.id, returnType, productId: l.tx.productId, qty: l.qty });
+    if(!v.ok) { toast(`⚠️ ${(getProd(l.tx.productId) || {}).name || ''}: ${v.message}`); return; }
+  }
+  const first = going[0].tx;
+  const partyKind = returnType === 'purchase-return' ? 'supplier' : 'customer';
+  const pName = String((partyKind === 'supplier' ? first.supplier : first.customer) || '').trim();
+  const pPhone = String((partyKind === 'supplier' ? first.supplierPhone : first.customerPhone) || '').trim();
+  const returnReason = (document.getElementById('eReturnReason').value || '').trim();
+  const lines = going.map(l => {
+    const total = getLinkedReturnExactTotal(l.tx, returnType, l.qty);
+    return { originalLineId: l.tx.id, qtyBase: l.qty, unitPrice: l.qty > 0 ? Number((total / l.qty).toFixed(6)) : 0 };
+  });
+  await runEngineCommand({
+    label: 'saveBillReturn',
+    refresh: 'tx',
+    // The split the database actually recorded, not a guess.
+    successToast: (result) => {
+      const refund = Number(result?.refund_cash), credit = Number(result?.credit);
+      const head = `↩️ Return recorded! ${going.length} item(s).`;
+      if(!Number.isFinite(refund) || !Number.isFinite(credit)) return head;
+      const side = returnType === 'sale-return' ? 'Cash refunded' : 'Cash received back';
+      return credit > 0 ? `${head} Due adjusted ${fmt(credit)}. ${side}: ${fmt(refund)}` : `${head} ${side}: ${fmt(refund)}`;
+    },
+    server: async () => {
+      // The party is the bill's own; 31_return_party.sql also inherits it.
+      const party = pName ? await KoshWrite.findOrCreateParty({ name: pName, phone: pPhone, kind: partyKind, required: false }) : null;
+      return KoshWrite.postReturn({
+        date: entryDate,
+        kind: returnType === 'sale-return' ? 'sale_return' : 'purchase_return',
+        party, lines, refundCash: 0, note: returnReason
+      });
+    },
+    onSuccess: () => {
+      resetEntryInputsAfterSave();
+      const btn = document.getElementById('saveBtn');
+      btn.textContent = '✅ Saved!'; btn.style.background = 'var(--green)';
+      setTimeout(() => { btn.textContent = 'Save Entry'; btn.style.background = ''; }, 1800);
+    }
+  });
 }
 
 async function submitEntry() {
   const entryDate = readAppDateValue('eDate');
   if((entryType === 'sale' || entryType === 'purchase') && entryBillItems.length > 0) {
     await submitBillEntry(entryDate);
+    return;
+  }
+  // A bill with several items lists them all; those go back as one return.
+  if((entryType === 'sale-return' || entryType === 'purchase-return')
+     && document.getElementById('returnBillLines')?.dataset.active === '1') {
+    await submitBillReturn(entryDate);
     return;
   }
   if(!(await requireMonthUnlockOverride(entryDate, 'entry save'))) return;
