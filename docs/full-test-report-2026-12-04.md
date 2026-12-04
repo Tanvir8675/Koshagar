@@ -41,3 +41,21 @@ critical cases.
 Sign-up, login, password reset and OTP (these send real email); creating, archiving, purging and restoring
 shops, and backup import (account-level and destructive); the month lock toggle and cash-count correction
 (admin PIN); printing; several phones at once on staging (covered by the local concurrency test only).
+
+## Second round (same day): the drawer rule and negative / over-limit values
+- User rule: money never leaves the drawer beyond what it holds; when it would, the app asks where the rest comes
+  from (investment or loan), in every case. The database already refused every overdraw (purchase, expense,
+  withdrawal, supplier/loan payment, cash refund) and the app cannot switch that off; the earlier note that a
+  supplier payment was accepted came from a test that paid less than the drawer held. Screens now open the
+  funding dialog for expenses, withdrawals, supplier payments (new and raised by an edit) and loan repayments.
+  Verified on staging (`scripts/verify-staging-cash-funding.cjs`), including a full cycle with the user's PIN.
+- Negative and over-limit values: the database refuses all 28 tried (`docs/staging-full-db-test.sql`, now 112
+  pass, 0 fail). A refund price above what was charged is ignored: the database refunds the original price.
+- Screen (`scripts/verify-staging-limits-ui.cjs`): **25 pass, 0 fail**, with nothing saved. Three real bugs were
+  found and fixed: a negative "amount received" on a credit sale, a negative "amount paid now" on a purchase,
+  and a negative bill discount were each quietly turned into 0 and SAVED. A redraw of the cart also erased a
+  typed negative discount. All of these now refuse with a message.
+- Migration 85: a discount larger than the bill is refused with its own clear reason (applied to staging).
+- Cosmetic fixes: no "৳৳", quantities shown as quantities, no raw product ids.
+- Regression: the full screen test is still 38 pass / 0 fail. Books at baseline throughout.
+- Open: entries dated far in the future (e.g. 2099) are accepted - for the owner to decide.

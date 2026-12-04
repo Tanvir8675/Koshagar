@@ -327,8 +327,12 @@ function renderEntryBillCart() {
   const profitHtml = entryType === 'sale'
     ? `<div style="display:flex;justify-content:space-between;align-items:center;padding-top:4px"><span style="font-size:0.82rem;color:var(--ink2)">${profitLabel}</span><b style="color:${billProfit>=0?'var(--green)':'var(--red)'}">${fmt(billProfit)}</b></div>`
     : '';
-  const discountValueAttr = Number(entryBillDiscount.value) > 0 ? ` value="${round2(Number(entryBillDiscount.value))}"` : '';
-  const extraCostValueAttr = Number(entryBillExtraCost) > 0 ? ` value="${round2(Number(entryBillExtraCost))}"` : '';
+  // Show what was typed - a negative too - so redrawing the cart cannot quietly
+  // turn a mistyped discount into 0; the save refuses it with a message.
+  const shownDiscount = entryBillDiscount.typed != null ? Number(entryBillDiscount.typed) : Number(entryBillDiscount.value);
+  const discountValueAttr = shownDiscount !== 0 && Number.isFinite(shownDiscount) ? ` value="${round2(shownDiscount)}"` : '';
+  const shownExtra = Number(entryBillExtraCostTyped) || Number(entryBillExtraCost) || 0;
+  const extraCostValueAttr = shownExtra !== 0 ? ` value="${round2(shownExtra)}"` : '';
   const discountUi = entryType === 'sale' ? `<div style="margin-top:10px">
     <div style="font-size:0.72rem;font-weight:700;color:var(--ink2);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:5px">Select Discount Type</div>
     <div style="display:grid;grid-template-columns:120px 1fr;gap:8px">

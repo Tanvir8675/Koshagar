@@ -32,7 +32,10 @@ const results=[];
   for(const id of ['pmError','supPmError','pfError','loanPayError'])texts.push(((await p.locator('#'+id).innerText().catch(()=>''))||'').trim());
   return {kind,text:texts.filter(Boolean).join(' || ')};};
  const tidy=async()=>{await close();await p.evaluate(()=>{for(const f of ['closePayModal','closeSupplierPayModal','closeEditPayModal','cancelEditTx','cancelEditExpense','cancelEditWithdrawal','clearEntryBill'])try{window[f]&&window[f]()}catch{}
-  try{closePurchaseFundingModal(null)}catch{}try{clearEntryDraft()}catch{}});};
+  try{closePurchaseFundingModal(null)}catch{}try{clearEntryDraft()}catch{}
+  // Leave no toggle or typed amount behind for the next case.
+  for(const id of ['isCreditSale','isPartialPay']){const el=document.getElementById(id);if(el&&el.checked){el.checked=false;el.dispatchEvent(new Event('change'));}}
+  for(const id of ['ePaidAmt','eSupplierPaid','eQty','ePrice'])try{document.getElementById(id).value=''}catch{}});};
  let base;
  const check=async(area,name,act)=>{
   try{await act();const r=await outcome();const s=await snap();const ok=r.kind!=='success'&&JSON.stringify(s)===JSON.stringify(base);
@@ -53,7 +56,7 @@ const results=[];
   await check('sale',name,async()=>{await entry('#btnSale');await pick();await p.locator('#eQty').fill(qty);await p.locator('#ePrice').fill(price);await customer();await p.locator('#saveBtn').click();});
  await check('sale','credit sale: negative amount received',async()=>{await entry('#btnSale');await pick();await p.locator('#eQty').fill('1');await p.locator('#ePrice').fill('10');await customer();
   await p.locator('label.toggle-switch:has(#isCreditSale)').click();await p.locator('#ePaidAmt').fill('-5');await p.locator('#saveBtn').click();});
- for(const [name,type,val] of [['bill: discount 150%','percent','150'],['bill: negative discount %','percent','-10'],['bill: discount larger than the bill','amount','50']])
+ for(const [name,type,val] of [['bill: discount 150%','percent','150'],['bill: negative discount %','percent','-10'],['bill: negative discount amount','amount','-5'],['bill: discount larger than the bill','amount','50']])
   await check('sale',name,async()=>{await entry('#btnSale');await pick();await p.locator('#eQty').fill('1');await p.locator('#ePrice').fill('20');await customer();
    await p.getByRole('button',{name:'➕ Add Item To Bill'}).click();await close();
    await p.locator('#entryBillDiscountType').selectOption(type);await p.locator('#entryBillDiscountValue').fill(val);await p.locator('#entryBillDiscountValue').press('Tab');

@@ -40,6 +40,10 @@ const results=[];
  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  const plus=(o,d)=>{const r={...o};for(const k in d)r[k]=Math.round((r[k]+d[k])*100)/100;return r;};
  const run=async(area,kind,name,fn)=>{try{await fn();}catch(e){record(area,kind,name,false,'script error: '+String(e.message).split('\n')[0].slice(0,160));await close().catch(()=>{});}};
+ // The funding dialog appears with the right shortage; it is then cancelled.
+ const fundingAsked=async shortage=>{const m=p.locator('#purchaseFundingModal');await expect(m).toBeVisible();
+  const t=(await m.innerText()).replace(/\s+/g,' ').slice(0,120);assert.equal(await p.locator('#pfShortage').innerText(),'৳'+shortage);
+  await m.getByRole('button',{name:/Cancel/}).click();await expect(m).toBeHidden();await p.waitForTimeout(1500);return t+' | shortage ৳'+shortage;};
  const dash=async()=>{await close();await p.locator('#nav-dashboard').click();await p.waitForTimeout(600);};
  const today=await p.evaluate(()=>todayStr());
 
@@ -74,7 +78,9 @@ const results=[];
  });
  await run('expense','critical','an expense larger than the drawer is refused',async()=>{
   await dash();await p.locator('#expenseAmount').fill('500');await p.locator('#expenseNote').fill('QA too big');await p.locator('#expenseSaveBtn').click();
-  const r=await box();const s=await snap();record('expense','critical','an expense larger than the drawer is refused',r.kind!=='success'&&same(s,base),r.text);
+  // User rule: the drawer cannot pay what it does not hold - the app asks where the
+  // rest comes from (shortage 500 - 141 = 359). Cancelling saves nothing.
+  const t=await fundingAsked(359);const s=await snap();record('expense','critical','an expense larger than the drawer asks where the money comes from; Cancel saves nothing',same(s,base),t);
  });
 
  // ============================= WITHDRAWALS =============================
@@ -98,7 +104,7 @@ const results=[];
  });
  await run('withdrawal','critical','withdrawing more than the drawer is refused',async()=>{
   await dash();await p.locator('#withdrawalAmount').fill('142');await p.locator('#withdrawalReason').fill('QA too big');await p.locator('#withdrawalSaveBtn').click();
-  const r=await box();const s=await snap();record('withdrawal','critical','withdrawing more than the drawer is refused',r.kind!=='success'&&same(s,base),r.text);
+  const t=await fundingAsked(1);const s=await snap();record('withdrawal','critical','withdrawing more than the drawer asks where the money comes from; Cancel saves nothing',same(s,base),t);
  });
 
  // ========================== CUSTOMER PAYMENTS ==========================
@@ -205,7 +211,7 @@ const results=[];
   record('product','invalid','the same name again is refused',r.kind!=='success'&&rows.length===1,r.text);
  });
  await run('product','invalid','an empty name is refused',async()=>{
-  await openProducts();await p.locator('#cdInput_pName').fill('');await p.locator('button[onclick="addProduct()"]').first().click();const r=await box();
+  await openProducts();await p.locator('#cdInput_pName').fill('');await p.keyboard.press('Escape');await p.locator('h2,h1,.page-title').first().click().catch(()=>{});await p.locator('button[onclick="addProduct()"]').first().click();const r=await box();
   record('product','invalid','an empty name is refused',r.kind!=='success',r.text);
  });
  await run('product','normal','delete the new product',async()=>{
