@@ -408,6 +408,9 @@ function clearEntryBill() {
   updateCreditPreview();
   updateSupplierPayPreview();
   if(typeof updatePurchaseFundingPreview === 'function') updatePurchaseFundingPreview();
+  // The saved draft must forget the cleared items too, or they come back on the
+  // next visit to the entry page and are saved with the next bill.
+  saveEntryDraft();
 }
 function addCurrentItemToBill() {
   if(!(entryType === 'sale' || entryType === 'purchase')) {

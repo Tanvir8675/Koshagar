@@ -20,15 +20,16 @@ every calculation.
 All entries were cancelled through the screen; the books returned to baseline
 (stock 5 / 50, cash 141, receivable 29, payable 70).
 
-## Found along the way (not changed; for the user to decide)
+## Found along the way
 1. **Fixed on the user's instruction:** the entry form used to round a typed rate to 2 decimals (3.335 → 3.34,
    giving 10.02). User rule: cash changes hands in whole taka, but rates stay fractional so bill totals come out
    right. A rate now keeps 4 decimals (unit_price is numeric(18,4)) in single entry, the cart and the edit form;
    only money (totals, cash, dues) is rounded to the paisa, by the database. A purchase in single entry still
    derives its per-unit rate from the total (its total is right; the stored rate can differ in the 4th decimal).
-2. **"Clear Bill" does not clear the saved draft** (`clearEntryBill` in `frontend/modules/entry-cart.js`
-   never calls `saveEntryDraft`). The cleared items come back the next time Sale or Purchase is opened, and they
-   would be saved with the next entry.
+2. **Fixed on the user's instruction: "Clear Bill" did not clear the saved draft.** The cleared items came back
+   the next time Sale or Purchase was opened and would be saved with the next entry (seen in this test run).
+   `clearEntryBill` now saves the emptied draft. Verified on staging with `scripts/verify-staging-clear-bill.cjs`:
+   after Clear Bill, leaving the page and a reload, the cart and the draft are empty, and nothing was posted.
 
 ## Release order
 The frontend from `cd0361a` onward requires 82 (it sends `pay_in_full` with cash 0). Live must get 64–82 before
