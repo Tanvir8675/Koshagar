@@ -28,7 +28,7 @@ test('candidate migrations and return workflows in a disposable PostgreSQL engin
       grant usage on schema public, auth to anon, authenticated, service_role;
     `);
     const dir = path.join(root, 'db/postgres');
-    const files = fs.readdirSync(dir).filter(name => /^\d\d_/.test(name) && Number(name.slice(0, 2)) <= 82).sort();
+    const files = fs.readdirSync(dir).filter(name => /^\d\d_/.test(name) && Number(name.slice(0, 2)) <= 83).sort();
     let historicalRows;
     for(const name of files) {
       if(name.startsWith('66_')) {
@@ -255,6 +255,9 @@ test('candidate migrations and return workflows in a disposable PostgreSQL engin
     });
     await t.test('the database computes paid-in-full, percentage discounts and edit carry-over', async () => {
       await db.exec(fs.readFileSync(path.join(root,'docs/staging-bill-payment-test.sql'),'utf8'));
+    });
+    await t.test('new loans need a lender party, old ones stay; no payment exceeds what is owed', async () => {
+      await db.exec(fs.readFileSync(path.join(root,'docs/staging-loan-party-test.sql'),'utf8'));
     });
     await t.test('the database splits a return: party due first, the rest as cash, never an advance', async () => {
       await db.exec(fs.readFileSync(path.join(root,'docs/staging-return-split-test.sql'),'utf8'));
