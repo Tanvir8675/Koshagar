@@ -72,5 +72,6 @@ shops, and backup import (account-level and destructive); the month lock toggle 
   The whole day was undone to the baseline.
 - PIN scripts (cash funding with investment, loan with party, loan undo) passed earlier the same day with the
   user typing the PIN.
-- Open for the owner: if the cart already holds items, Save posts the cart and ignores a line typed in the boxes
-  but not added to the cart (seen when a stopped test left an item in the cart).
+- Fixed on the user's instruction: with items already in the bill, a line typed in the boxes but not added was
+  dropped in silence on Save. Save now asks "Add the typed item to this bill?" - Add and save puts it in;
+  Cancel saves nothing. Verified on staging (`scripts/verify-staging-pending-line.cjs`); the cart scripts still pass.

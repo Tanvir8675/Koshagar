@@ -2366,6 +2366,10 @@ const I18N = {
 };
 
 const PHRASE_BN = {
+  'Add the typed item to this bill?': 'টাইপ করা আইটেমটা কি এই বিলে যোগ করবেন?',
+  'It is typed in the boxes but not yet in the bill. Add it and save the whole bill, or cancel to check first. Nothing is saved on cancel.': 'আইটেমটা ঘরে লেখা আছে কিন্তু এখনো বিলে যোগ হয়নি। যোগ করে পুরো বিল সেভ করুন, অথবা Cancel চেপে আগে দেখে নিন। Cancel চাপলে কিছুই সেভ হবে না।',
+  'Add and save': 'যোগ করে সেভ',
+  'ℹ️ Nothing was saved. Add the item to the bill or clear the boxes, then save.': 'ℹ️ কিছুই সেভ হয়নি। আইটেমটা বিলে যোগ করুন অথবা ঘর খালি করুন, তারপর সেভ করুন।',
   'Items on this bill — type how many go back': 'এই বিলের আইটেম — কয়টা ফেরত যাচ্ছে লিখুন',
   'Item': 'আইটেম', 'Can return': 'ফেরতযোগ্য', 'Return now': 'এখন ফেরত', 'Return all': 'সব ফেরত', 'Returning': 'ফেরত যাচ্ছে',
   // —— Product setup form labels (English-only in markup; translated here for BN) ——
@@ -12253,6 +12257,28 @@ async function submitBillReturn(entryDate) {
 async function submitEntry() {
   const entryDate = readAppDateValue('eDate');
   if((entryType === 'sale' || entryType === 'purchase') && entryBillItems.length > 0) {
+    // A LINE TYPED BUT NOT ADDED IS NEVER DROPPED IN SILENCE.
+    //
+    // With items already in the bill, Save posts the bill. A product, quantity
+    // or price still sitting in the boxes used to be left out without a word -
+    // the shopkeeper sees "saved" and believes that item is on the bill too.
+    const pendingProduct = document.getElementById('eProduct').value;
+    const pendingQty = (document.getElementById('eQty').value || '').trim();
+    const pendingPrice = (document.getElementById('ePrice').value || '').trim();
+    if(pendingProduct && (pendingQty || pendingPrice)) {
+      const name = (getProd(pendingProduct) || {}).name || 'this item';
+      const add = await appConfirm(
+        trPhrase('Add the typed item to this bill?'),
+        `${name}${pendingQty ? ' · ' + pendingQty : ''}${pendingPrice ? ' × ' + pendingPrice : ''}\n\n`
+          + trPhrase('It is typed in the boxes but not yet in the bill. Add it and save the whole bill, or cancel to check first. Nothing is saved on cancel.'),
+        { okText: trPhrase('Add and save'), cancelText: trPhrase('Cancel') }
+      );
+      if(!add) { toast('ℹ️ Nothing was saved. Add the item to the bill or clear the boxes, then save.'); return; }
+      const before = entryBillItems.length;
+      addCurrentItemToBill();
+      // The item did not go in (a check refused it and said why): stop, save nothing.
+      if(entryBillItems.length === before) return;
+    }
     await submitBillEntry(entryDate);
     return;
   }
