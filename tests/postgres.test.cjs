@@ -269,6 +269,37 @@ test('candidate migrations and return workflows in a disposable PostgreSQL engin
       const failed = rows.filter(r => r.verdict === 'FAIL');
       assert.deepEqual(failed, [], 'full database test has failures');
     });
+    await t.test('real-shop test: whole history and a working day on each real shop, rolled back', async () => {
+      await db.exec(`do $$ declare s uuid; u uuid; a uuid; b uuid; c uuid; sp uuid; o uuid:=gen_random_uuid(); d jsonb; ln uuid; begin
+        insert into auth.users(id,email) values(o,'real-shop-owner@example.invalid');
+        insert into shops(name) values('Rahim Traders') returning id into s; perform seed_new_shop(s);
+        insert into shop_members(shop_id,user_id,role) values(s,o,'owner');
+        select id into u from units where shop_id=s and name='PIECE';
+        insert into products(shop_id,name,base_unit_id) values(s,'Bulb 12W',u) returning id into a;
+        insert into products(shop_id,name,base_unit_id) values(s,'Switch',u) returning id into b;
+        insert into parties(shop_id,name,phone,kind) values(s,'Karim','01711111191','customer') returning id into c;
+        insert into parties(shop_id,name,phone,kind) values(s,'Dhaka Supply','01722222292','supplier') returning id into sp;
+        perform set_opening_cash(s,jsonb_build_object('business_date',current_date-20,'amount',500));
+        perform post_purchase(s,jsonb_build_object('business_date',current_date-20,'party_id',sp,'cash_paid',100,'extra_cost',6,'lines',jsonb_build_array(
+          jsonb_build_object('product_id',a,'unit_id',u,'qty_entered',10,'unit_price',33.335),jsonb_build_object('product_id',b,'unit_id',u,'qty_entered',5,'unit_price',20))));
+        perform post_purchase(s,jsonb_build_object('business_date',current_date-10,'party_id',sp,'cash_paid',0,'lines',jsonb_build_array(
+          jsonb_build_object('product_id',a,'unit_id',u,'qty_entered',4,'unit_price',36))));
+        perform post_sale(s,jsonb_build_object('business_date',current_date-15,'pay_in_full',true,'lines',jsonb_build_array(jsonb_build_object('product_id',a,'unit_id',u,'qty_entered',3,'unit_price',45.5))));
+        d:=post_sale(s,jsonb_build_object('business_date',current_date-5,'party_id',c,'cash_paid',20,'lines',jsonb_build_array(
+          jsonb_build_object('product_id',a,'unit_id',u,'qty_entered',2,'unit_price',46),jsonb_build_object('product_id',b,'unit_id',u,'qty_entered',1,'unit_price',30))));
+        select id into ln from sale_lines where sale_id=(d->>'sale_id')::uuid and line_no=2;
+        perform post_return(s,jsonb_build_object('business_date',current_date-4,'kind','sale_return','party_id',c,'original_sale_id',(d->>'sale_id')::uuid,'refund_cash',0,
+          'lines',jsonb_build_array(jsonb_build_object('original_line_id',ln,'qty_base',1,'unit_price',30))));
+        perform record_payment(s,jsonb_build_object('business_date',current_date-3,'party_id',c,'party_side','customer','direction','in','amount',25));
+        perform post_expense(s,jsonb_build_object('business_date',current_date-2,'amount',40,'note','tea'));
+      end $$;`);
+      const before=(await db.query('select (select count(*) from sales) s,(select count(*) from cash_ledger) c')).rows[0];
+      const out=await db.exec(fs.readFileSync(path.join(root,'docs/staging-real-shop-test.sql'),'utf8'));
+      const rows=out.find(r=>r.rows&&r.rows[0]&&'verdict' in r.rows[0]).rows;
+      assert.ok(rows.some(r=>r.shop==='Rahim Traders'&&r.part==='B day'&&r.verdict==='PASS'),'the working day ran on the real-like shop');
+      assert.deepEqual(rows.filter(r=>r.verdict==='FAIL'),[],'real-shop test has failures');
+      assert.deepEqual((await db.query('select (select count(*) from sales) s,(select count(*) from cash_ledger) c')).rows[0],before,'nothing was kept');
+    });
     await t.test('staging backup roundtrip verifies exact costs and rolls back both shops', async () => {
       const before=(await db.query('select count(*)::int n from shops')).rows[0].n;
       await db.exec(fs.readFileSync(path.join(root,'docs/staging-backup-roundtrip-test.sql'),'utf8'));
