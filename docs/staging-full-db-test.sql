@@ -220,8 +220,18 @@ begin
  perform pg_temp.ok('payment','critical','undoing a payment restores the debt and the cash',pg_temp.due(c.supp)=p0 and pg_temp.cash()=c0);
  perform pg_temp.fails('payment','critical','undoing the same payment twice refused',
    format('select reverse_document(%L,%L,%L,%L)',c.shop,'payment',pay,'again'),'ALREADY_REVERSED');
- perform pg_temp.observe('payment','paying a supplier more cash than the drawer holds',format('select record_payment(%L,%L::jsonb)',c.shop,
-   jsonb_build_object('business_date',current_date,'party_id',c.supp,'party_side','supplier','direction','out','amount',p0)));
+ -- Owe the supplier more than the drawer holds (a big credit purchase), then try
+ -- to pay it all in cash: refused, and nothing moves.
+ d:=post_purchase(c.shop,jsonb_build_object('business_date',current_date,'party_id',c.supp,'cash_paid',0,
+   'lines',jsonb_build_array(pg_temp.line(c.a,c.u,1,pg_temp.cash()+500))));
+ c0:=pg_temp.cash(); p0:=pg_temp.due(c.supp);
+ perform pg_temp.fails('payment','critical','paying a supplier more cash than the drawer holds refused',format('select record_payment(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'party_id',c.supp,'party_side','supplier','direction','out','amount',c0+1)),'INSUFFICIENT_CASH');
+ perform pg_temp.ok('payment','critical','the refused payment moved nothing',pg_temp.cash()=c0 and pg_temp.due(c.supp)=p0);
+ perform pg_temp.fails('security','critical','the app cannot switch the drawer guard off (allow_negative is for imports only)',format('select record_payment(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'party_id',c.supp,'party_side','supplier','direction','out','amount',c0+1,'allow_negative',true)),'');
+ -- Undo the big purchase so the rest of the test works on the same figures.
+ perform reverse_document(c.shop,'purchase',(d->>'purchase_id')::uuid,'Full test');
 
  -- ================================ RETURNS ===============================
  -- Customer owes 30; return 1 of s2 at 20: settles 20 of the due, no cash.

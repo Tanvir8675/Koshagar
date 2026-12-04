@@ -380,6 +380,15 @@ async function saveEditPayment() {
   // The server edits and reallocates the entire document atomically. A slice's
   // bill balance cannot validate that document (which may include an advance).
 
+  // Raising a payment OUT spends more of the drawer; only the increase is new.
+  let editFunding = { ok: true, amount: 0, source: '' };
+  if(type === 'supplier') {
+    const was = paymentRowsForType(type).find(x => String(x.id) === String(paymentId));
+    const wasAmount = was ? round2(Number(paymentDocumentAmount(was, type)) || 0) : 0;
+    editFunding = await readPurchaseFundingInput(date, round2(amount - wasAmount), 'supplier payment');
+    if(!editFunding.ok) return;
+  }
+
   await runEngineCommand({
     label: type === 'supplier' ? 'editSupplierPayment' : 'editCustomerPayment',
     refresh: 'tx',
@@ -388,7 +397,8 @@ async function saveEditPayment() {
     // transaction, then allocates it across the open bills again from scratch.
     // The party's due, the drawer and the bill's paid/unpaid state are all read
     // back from those allocations, so none of them can be left behind.
-    server: () => {
+    server: async () => {
+      await postPurchaseFunding(editFunding, date, 'supplier payment');
       const arr = paymentRowsForType(type);
       const row = arr.find(x => String(x.id) === String(paymentId));
       if(!row) throw new Error('Payment not found');
@@ -450,11 +460,16 @@ async function saveSupplierPayment() {
   if(!amount||amount<=0) { setPayError('supPmError', '⚠️ Enter a valid amount greater than 0'); return; }
   if(!moneyLte(amount, due)) { setPayError('supPmError', isLoan ? '⚠️ The amount cannot be more than the loan due.' : '⚠️ The amount cannot be more than the supplier due.'); return; }
   if(activeSupCreditId === null && !activeSupSupplierKey) { setPayError('supPmError', '⚠️ No supplier credit selected'); return; }
+  // Paying out of an empty drawer is refused by the database. If the drawer is
+  // short, ask where the rest is coming from - investment or loan - first.
+  const payFunding = await readPurchaseFundingInput(date, amount, isLoan ? 'loan repayment' : 'supplier payment');
+  if(!payFunding.ok) return;
   await runEngineCommand({
     label: 'saveSupplierPayment',
     refresh: 'tx',
     successToast: isLoan ? '✅ Loan payment recorded!' : '✅ Supplier payment recorded!',
-    server: () => {
+    server: async () => {
+      await postPurchaseFunding(payFunding, date, isLoan ? 'loan repayment' : 'supplier payment');
       const sc = activeSupCreditId !== null
         ? data.supplierCredits.find(x => x.id === activeSupCreditId)
         : getOpenSupplierCreditsByKey(activeSupSupplierKey)[0];

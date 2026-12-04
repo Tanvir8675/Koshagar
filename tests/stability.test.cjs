@@ -227,7 +227,10 @@ function paymentContext(data) {
     getSupplierDue: x => x.due, getSupplierTotalPaid: x => x.paid || 0, getProd: () => ({ name: 'Item' }),
     setAppDateValue(){}, setTimeout(){}, readAppDateValue: () => '2026-10-25',
     toast: m => { throw new Error(m); }, describeChanges: () => '', dateToYMDLocal: x => x,
-    runEngineCommand: async cmd => cmd.server() });
+    runEngineCommand: async cmd => cmd.server(),
+    // The drawer covers these payments: no funding is asked for or posted.
+    funding: [], readPurchaseFundingInput: async (date, amount, purpose) => { s.funding.push([amount, purpose]); return { ok: true, amount: 0, source: '' }; },
+    postPurchaseFunding: async () => null });
   vm.runInContext(read('frontend/modules/payments.js'), s);
   return { s, el };
 }

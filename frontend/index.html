@@ -1609,7 +1609,7 @@ input:checked + .toggle-slider:before { transform: translateX(18px); }
 <!-- PURCHASE FUNDING MODAL -->
 <div class="pay-modal-overlay" id="purchaseFundingOverlay" onclick="cancelPurchaseFundingModal()"></div>
 <div class="pay-modal" id="purchaseFundingModal">
-  <div class="pay-modal-title">💵 Purchase Funding Needed</div>
+  <div class="pay-modal-title" id="pfTitle">💵 Purchase Funding Needed</div>
   <div class="pay-modal-sub">The drawer cannot cover this on its own. Say how much money you are putting in from outside and where it came from.</div>
   <div style="background:var(--surface2);border-radius:10px;padding:10px 13px;margin-bottom:14px">
     <div style="display:flex;justify-content:space-between;margin-bottom:4px">
@@ -1617,7 +1617,7 @@ input:checked + .toggle-slider:before { transform: translateX(18px); }
       <span style="font-weight:700;font-size:0.9rem" id="pfCash"></span>
     </div>
     <div style="display:flex;justify-content:space-between;margin-bottom:4px">
-      <span style="font-size:0.78rem;color:var(--ink2)">Purchase Cash-out</span>
+      <span style="font-size:0.78rem;color:var(--ink2)" id="pfOutLbl">Purchase Cash-out</span>
       <span style="font-weight:700;font-size:0.9rem" id="pfOut"></span>
     </div>
     <div style="display:flex;justify-content:space-between;border-top:1px solid var(--border);padding-top:6px;margin-top:4px">
@@ -7327,8 +7327,8 @@ function updatePurchaseFundingModalHelp() {
   const loanDetails = document.getElementById('pfLoanDetails');
   if(help) {
     help.textContent = source === 'loan'
-      ? 'Loan will add cash for this purchase and keep lender details for repayment tracking.'
-      : 'Owner Investment will add cash from the business owner as capital for this purchase.';
+      ? `Loan will add cash for this ${(__purchaseFundingReq && __purchaseFundingReq.purpose) || 'purchase'} and keep lender details for repayment tracking.`
+      : `Owner Investment will add cash from the business owner as capital for this ${(__purchaseFundingReq && __purchaseFundingReq.purpose) || 'purchase'}.`;
   }
   if(loanDetails) loanDetails.style.display = source === 'loan' ? 'block' : 'none';
 }
@@ -7394,6 +7394,12 @@ function openPurchaseFundingModal(req) {
     setText('pfCash', fmt(req.cashInHand));
     setText('pfOut', fmt(req.cashOut));
     setText('pfShortage', fmt(req.shortage));
+    // The same dialog serves every kind of money going out - a purchase, an
+    // expense, a withdrawal, a supplier or loan payment - so it names which.
+    const what = req.purpose || 'purchase';
+    const What = what.charAt(0).toUpperCase() + what.slice(1);
+    setText('pfTitle', `💵 Money needed for this ${what}`);
+    setText('pfOutLbl', `${What} cash-out`);
     const amount = document.getElementById('pfAmount');
     if(amount) amount.value = req.shortage;
     updatePurchaseFundingOutcome();
@@ -7415,8 +7421,8 @@ function openPurchaseFundingModal(req) {
   });
 }
 
-async function readPurchaseFundingInput(dateYmd, cashOutOverride = null) {
-  const req = getPurchaseFundingRequirement(dateYmd, cashOutOverride);
+async function readPurchaseFundingInput(dateYmd, cashOutOverride = null, purpose = 'purchase') {
+  const req = { ...getPurchaseFundingRequirement(dateYmd, cashOutOverride), purpose };
   if(req.shortage <= 0.0001) return { ok: true, required: req, amount: 0, source: '' };
   const result = await openPurchaseFundingModal(req);
   return result || { ok: false, required: req, amount: 0, source: '' };
@@ -7564,15 +7570,11 @@ async function saveLoanPayment() {
   // Nothing on the server refuses this - only withdrawals carry the cash guard -
   // and a repayment made out of cash that is not there is how the drawer ends up
   // negative and every figure after it becomes a guess.
-  const cashAvailable = round2(getCashInHandForEntryDate(date));
-  if(cashAvailable <= 0) {
-    if(err) err.textContent = `There is no cash in the drawer on ${displayDateOnly(date) || date} (${fmt(cashAvailable)}). Add investment or take a loan first.`;
-    return;
-  }
-  if(amount - cashAvailable > 0.001) {
-    if(err) err.textContent = `Only ${fmt(cashAvailable)} is in the drawer on that date, so ${fmt(amount)} cannot be paid.`;
-    return;
-  }
+  // Repaying takes money out of the drawer. If the drawer is short, ask where the
+  // rest is coming from, as every other payment out does; the database refuses
+  // an overdrawn drawer either way.
+  const loanFunding = await readPurchaseFundingInput(date, amount, 'loan repayment');
+  if(!loanFunding.ok) return;
   await runEngineCommand({
     label: 'saveLoanPayment',
     refresh: 'both',
@@ -7582,6 +7584,7 @@ async function saveLoanPayment() {
     // repayment path: the same allocation, the same overpayment refusal, the
     // same audit. The loan's payable is what the money lands on.
     server: async () => {
+      await postPurchaseFunding(loanFunding, date, 'loan repayment');
       const party = tx.loanPartyId
         || (tx.loanName ? await KoshWrite.findOrCreateParty({
               name: tx.loanName, phone: tx.loanPhone, kind: 'lender'
@@ -7742,10 +7745,14 @@ async function addExtraExpense() {
   const note = noteEl?.value?.trim() || 'Extra Expense';
   const date = readAppDateValue(dateEl);
   if(!(await requireMonthUnlockOverride(date, editingExpId ? 'expense edit' : 'expense add'))) return;
-  const cashNow = round2(buildFinancialView('daily', date).cashInHand || 0);
-  if(round2(amt) > cashNow + 0.01) {
-    toast('⚠️ This expense is more than your cash in hand — your cash balance will go negative.');
-  }
+  // The drawer cannot pay what it does not hold (the database refuses it). If it
+  // is short, ask where the rest is coming from - investment or loan - as a
+  // purchase does. An edit only needs the increase: the old amount comes back.
+  const expWas = editingExpId
+    ? round2(Number(((data.extraExpenses || []).find(e => String(e.id) === String(editingExpId)) || {}).amount) || 0)
+    : 0;
+  const expFunding = await readPurchaseFundingInput(date, round2(amt - expWas), 'expense');
+  if(!expFunding.ok) return;
   if(!data.extraExpenses) data.extraExpenses = [];
 
   if(editingExpId) {
@@ -7756,7 +7763,8 @@ async function addExtraExpense() {
       successToast: '✅ Expense updated',
       // Reversed and re-posted by the database in one transaction, so the
       // drawer follows the correction instead of keeping the old amount.
-      server: () => {
+      server: async () => {
+        await postPurchaseFunding(expFunding, date, 'expense');
         const was = (data.extraExpenses || []).find(e => String(e.id) === String(editingExpId)) || {};
         return KoshWrite.editExpense({
           id: editingExpId, date, amount: round2(amt), note,
@@ -7775,7 +7783,10 @@ async function addExtraExpense() {
       refresh: 'dashboard',
       keepDashboardPaging: true,
       successToast: '✅ Expense added',
-      server: () => KoshWrite.addExpense({ date, amount: round2(amt), note }),
+      server: async () => {
+        await postPurchaseFunding(expFunding, date, 'expense');
+        return KoshWrite.addExpense({ date, amount: round2(amt), note });
+      },
       onSuccess: () => {
         amtEl.value  = '';
         noteEl.value = '';
@@ -12429,7 +12440,7 @@ function cancelEntryForm() {
 // Posted BEFORE the purchase, in the same server step: the money arrives, then
 // it is spent. If the purchase then fails, the funding is still on record and
 // visible - the other order would leave a purchase whose cash came from nowhere.
-async function postPurchaseFunding(funding, entryDate) {
+async function postPurchaseFunding(funding, entryDate, purpose = 'purchase') {
   if(!funding || !funding.ok || !(Number(funding.amount) > 0)) return null;
   if(funding.source === 'loan') {
     // post_loan raises no payable without a party, so the lender is resolved
@@ -12448,13 +12459,13 @@ async function postPurchaseFunding(funding, entryDate) {
       lenderName: funding.loanName,
       lenderPhone: funding.loanPhone,
       principal: funding.amount,
-      purpose: 'Funding for purchase',
+      purpose: `Funding for ${purpose}`,
       dueDate: funding.loanDueDate || null
     });
   }
   return KoshWrite.addCapital({
     date: entryDate, amount: funding.amount, kind: 'in',
-    note: 'Owner investment for purchase'
+    note: `Owner investment for ${purpose}`
   });
 }
 

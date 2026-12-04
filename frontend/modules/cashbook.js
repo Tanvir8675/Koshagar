@@ -59,10 +59,13 @@ async function addCashWithdrawal() {
   const reason = reasonEl?.value?.trim() || 'Cash withdrawal';
   const date = readAppDateValue(dateEl);
   if(!(await requireMonthUnlockOverride(date, editingWithdrawalId ? 'withdrawal edit' : 'withdrawal add'))) return;
-  const cashNow = round2(buildFinancialView('daily', date).cashInHand || 0);
-  if(round2(amt) > cashNow + 0.01) {
-    toast(`⚠️ Withdrawal ৳${fmt(round2(amt))} exceeds cash in hand ৳${fmt(cashNow)} — cash balance will go negative`);
-  }
+  // The drawer cannot pay what it does not hold (the database refuses it). If it
+  // is short, ask where the rest is coming from. An edit only needs the increase.
+  const wdWas = editingWithdrawalId
+    ? round2(Number(((data.cashWithdrawals || []).find(x => String(x.id) === String(editingWithdrawalId)) || {}).amount) || 0)
+    : 0;
+  const wdFunding = await readPurchaseFundingInput(date, round2(amt - wdWas), 'withdrawal');
+  if(!wdFunding.ok) return;
   if(!data.cashWithdrawals) data.cashWithdrawals = [];
 
   if(editingWithdrawalId) {
@@ -74,7 +77,8 @@ async function addCashWithdrawal() {
       // Reversed and re-posted by the database in one transaction. The drawer
       // is recomputed from the ledger, so the corrected amount is what every
       // later day's cash balance is built on.
-      server: () => {
+      server: async () => {
+        await postPurchaseFunding(wdFunding, date, 'withdrawal');
         const was = (data.cashWithdrawals || []).find(x => String(x.id) === String(editingWithdrawalId)) || {};
         return KoshWrite.editWithdrawal({
           id: editingWithdrawalId, date, amount: round2(amt), reason,
@@ -96,7 +100,10 @@ async function addCashWithdrawal() {
       // The database refuses a withdrawal the drawer cannot cover. The old app
       // had no such check, which is how the imported books contained days that
       // ran thousands of taka negative.
-      server: () => KoshWrite.addWithdrawal({ date, amount: round2(amt), reason }),
+      server: async () => {
+        await postPurchaseFunding(wdFunding, date, 'withdrawal');
+        return KoshWrite.addWithdrawal({ date, amount: round2(amt), reason });
+      },
       onSuccess: () => {
         amtEl.value    = '';
         reasonEl.value = '';
