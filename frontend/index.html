@@ -7047,7 +7047,10 @@ async function runEngineCommand({
       }
       successHandled = true;
       if(typeof onSuccess === 'function') onSuccess(result);
-      showActionResult(successToast || 'Your changes were saved.', 'success');
+      // A function receives the database's own result, so the box can report
+      // what was actually recorded rather than what the screen previewed.
+      const successText = typeof successToast === 'function' ? successToast(result) : successToast;
+      showActionResult(successText || 'Your changes were saved.', 'success');
       const ms = (performance.now ? performance.now() : Date.now()) - startedAt;
       if(ms > 1500) console.warn(`[Perf] ${label || 'serverCommand'} took ${Math.round(ms)}ms`);
       return true;
@@ -12220,19 +12223,21 @@ async function submitEntry() {
   if(!purchaseFunding.ok) return;
 
   let txCashPaid = entryType==='purchase' ? supplierPaidNow : paidAmt;
-  let returnAdjustMsg = '';
   if(isReturnType) {
-    // The same three figures the preview showed. Worked out once, in
-    // computeReturnSettlement(), so what was on screen is what gets saved.
-    const settle = computeReturnSettlement(entryType, linkedBaseTx, total);
-    txCashPaid = settle.cash;
-    const side = entryType === 'sale-return' ? 'refund' : 'cash back';
-    returnAdjustMsg = settle.due > 0
-      ? (settle.cash > 0
-          ? `↩️ Due adjusted ${fmt(settle.adjusted)}. Extra ${side}: ${fmt(settle.cash)}`
-          : `↩️ Due adjusted ${fmt(settle.adjusted)}. No extra ${side} needed`)
-      : `↩️ ${fmt(settle.cash)} ${side}`;
+    // A PREVIEW only. The database decides the real split when it saves
+    // (81_return_split_decided_by_database.sql): due first, the rest as cash,
+    // from the party's balances at that moment. This figure is sent but ignored.
+    txCashPaid = computeReturnSettlement(entryType, linkedBaseTx, total).cash;
   }
+  // The success box reports the split the database actually recorded.
+  const returnResultText = (result) => {
+    const refund = Number(result?.refund_cash), credit = Number(result?.credit);
+    if(!Number.isFinite(refund) || !Number.isFinite(credit)) return '↩️ Return recorded!';
+    const side = entryType === 'sale-return' ? 'Cash refunded' : 'Cash received back';
+    return credit > 0
+      ? `↩️ Return recorded! Due adjusted ${fmt(credit)}. ${side}: ${fmt(refund)}`
+      : `↩️ Return recorded! ${side}: ${fmt(refund)}`;
+  };
   const returnGroupId = isReturnType ? makeReturnGroupId(returnType, linkedBaseTx, entryDate) : '';
   const sourceBillId = isReturnType ? String(linkedBaseTx?.billId || '') : '';
   const storedUnitPrice = (isReturnType && cleanQty > 0)
@@ -12243,7 +12248,7 @@ async function submitEntry() {
   await runEngineCommand({
     label: 'saveEntry',
     refresh: 'tx',
-    successToast: entryType==='sale' ? '🛒 Sale saved!' : (entryType==='purchase' ? '📦 Purchase saved!' : '↩️ Return recorded!'),
+    successToast: entryType==='sale' ? '🛒 Sale saved!' : (entryType==='purchase' ? '📦 Purchase saved!' : returnResultText),
     // One line, straight to the database. Which posting function depends on
     // what is being entered, but the shape is the same: the server validates,
     // costs and numbers the document, and the screen is redrawn from what came
@@ -12337,7 +12342,6 @@ async function submitEntry() {
       });
     },
     onSuccess: () => {
-      if(returnAdjustMsg) toast(returnAdjustMsg, 2800);
       resetEntryInputsAfterSave();
       const btn=document.getElementById('saveBtn');
       btn.textContent='✅ Saved!'; btn.style.background='var(--green)';
