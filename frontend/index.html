@@ -2145,6 +2145,11 @@ input:checked + .toggle-slider:before { transform: translateX(18px); }
     <div class="card mt-12">
       <div class="card-label">Transactions</div>
       <input class="list-search" id="rSaleTxSearch" placeholder="🔍 Search product/customer/bill..." oninput="scheduleSaleReportTxListRender()" style="margin-bottom:10px">
+      <div style="display:flex;gap:8px;margin-bottom:10px">
+        <button id="rTxKind_sale_all" onclick="setReportTxKind('sale','all')" class="type-btn active-sale" style="flex:1;padding:8px;font-size:0.8rem">All</button>
+        <button id="rTxKind_sale_bill" onclick="setReportTxKind('sale','bill')" class="type-btn" style="flex:1;padding:8px;font-size:0.8rem;background:var(--surface2);color:var(--ink2)">🛒 Sales only</button>
+        <button id="rTxKind_sale_return" onclick="setReportTxKind('sale','return')" class="type-btn" style="flex:1;padding:8px;font-size:0.8rem;background:var(--surface2);color:var(--ink2)">↩️ Returns only</button>
+      </div>
       <div id="rTxList"></div>
     </div>
   </div>
@@ -2159,6 +2164,11 @@ input:checked + .toggle-slider:before { transform: translateX(18px); }
     <div class="card mt-12">
       <div class="card-label">Purchase Transactions</div>
       <input class="list-search" id="rPurchTxSearch" placeholder="🔍 Search product/supplier/bill..." oninput="schedulePurchaseReportTxListRender()" style="margin-bottom:10px">
+      <div style="display:flex;gap:8px;margin-bottom:10px">
+        <button id="rTxKind_purchase_all" onclick="setReportTxKind('purchase','all')" class="type-btn active-buy" style="flex:1;padding:8px;font-size:0.8rem">All</button>
+        <button id="rTxKind_purchase_bill" onclick="setReportTxKind('purchase','bill')" class="type-btn" style="flex:1;padding:8px;font-size:0.8rem;background:var(--surface2);color:var(--ink2)">📦 Purchases only</button>
+        <button id="rTxKind_purchase_return" onclick="setReportTxKind('purchase','return')" class="type-btn" style="flex:1;padding:8px;font-size:0.8rem;background:var(--surface2);color:var(--ink2)">↩️ Returns only</button>
+      </div>
       <div id="rPurchaseTxList"></div>
     </div>
   </div>
@@ -2663,6 +2673,14 @@ const PHRASE_BN = {
   "Month": "মাস",
   "👤 Customer": "👤 ক্রেতা",
   "🏪 Supplier": "🏪 সরবরাহকারী",
+  "🛒 Sales only": "🛒 শুধু বিক্রি",
+  "📦 Purchases only": "📦 শুধু ক্রয়",
+  "↩️ Returns only": "↩️ শুধু রিটার্ন",
+  "No returns in this period": "এই সময়ে কোনো রিটার্ন নেই",
+  "No matching returns": "মিলে যাওয়া কোনো রিটার্ন নেই",
+  "No sales in this period": "এই সময়ে কোনো বিক্রি নেই",
+  "No purchases in this period": "এই সময়ে কোনো ক্রয় নেই",
+  "No matching bills": "মিলে যাওয়া কোনো বিল নেই",
   "Customer Name *": "ক্রেতার নাম *",
   "Customer name": "ক্রেতার নাম",
   "Enter customer name": "ক্রেতার নাম লিখুন",

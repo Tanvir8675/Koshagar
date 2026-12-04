@@ -72,6 +72,36 @@ function renderReport() {
   }
 }
 
+// Which rows a report's transaction list shows: everything, only bills, or only
+// returns. On a busy day the returns sit among dozens of sales; this lists them
+// on their own. Display only - the totals above the list are never filtered.
+const reportTxKind = { sale: 'all', purchase: 'all' };
+
+function filterReportTxFeed(feed, side) {
+  const kind = reportTxKind[side];
+  return kind === 'all' ? feed : feed.filter(item => item.kind === kind);
+}
+
+function reportTxEmptyText(side, query, allText) {
+  const kind = reportTxKind[side];
+  if(kind === 'return') return query ? 'No matching returns' : 'No returns in this period';
+  if(kind === 'bill') return query ? 'No matching bills' : (side === 'sale' ? 'No sales in this period' : 'No purchases in this period');
+  return allText;
+}
+
+function setReportTxKind(side, kind) {
+  reportTxKind[side] = (kind === 'bill' || kind === 'return') ? kind : 'all';
+  ['all', 'bill', 'return'].forEach(k => {
+    const btn = document.getElementById(`rTxKind_${side}_${k}`);
+    if(!btn) return;
+    const on = reportTxKind[side] === k;
+    btn.className = 'type-btn' + (on ? (side === 'sale' ? ' active-sale' : ' active-buy') : '');
+    btn.style.background = on ? '' : 'var(--surface2)';
+    btn.style.color = on ? '' : 'var(--ink2)';
+  });
+  if(side === 'sale') renderSaleReportTxList(); else renderPurchaseReportTxList();
+}
+
 function renderSaleReportTxList() {
   const period = getReportPeriodSelection();
   const saleTxQ = (document.getElementById('rSaleTxSearch')?.value||'').toLowerCase().trim();
@@ -98,8 +128,8 @@ function renderSaleReportTxList() {
     ...groupReturnTxns(filtered.filter(t => t.type === 'return' && (t.returnType === 'sale-return' || !t.returnType))).map(g => ({ kind: 'return', date: g.date, payload: g }))
   ].sort((a,b)=>new Date(b.date)-new Date(a.date));
   pgReset('rTxList');
-  renderPaged('rTxList', feed, item => item.kind === 'return' ? txReturnGroupRow(item.payload) : txGroupRowReport(item.payload), 'rTxList',
-    '<div class="empty" style="padding:14px"><div class="empty-text">'+(saleTxQ?'No matching transactions':'No transactions')+'</div></div>');
+  renderPaged('rTxList', filterReportTxFeed(feed, 'sale'), item => item.kind === 'return' ? txReturnGroupRow(item.payload) : txGroupRowReport(item.payload), 'rTxList',
+    '<div class="empty" style="padding:14px"><div class="empty-text">'+reportTxEmptyText('sale', saleTxQ, saleTxQ?'No matching transactions':'No transactions')+'</div></div>');
 }
 
 function renderPurchaseReportTxList() {
@@ -127,8 +157,8 @@ function renderPurchaseReportTxList() {
     ...groupReturnTxns(filtered.filter(t => t.type === 'return' && t.returnType === 'purchase-return')).map(g => ({ kind: 'return', date: g.date, payload: g }))
   ].sort((a,b)=>new Date(b.date)-new Date(a.date));
   pgReset('rPurchaseTxList');
-  renderPaged('rPurchaseTxList', feed, item => item.kind === 'return' ? txReturnGroupRow(item.payload) : txGroupRowReport(item.payload), 'rPurchaseTxList',
-    '<div class="empty" style="padding:14px"><div class="empty-text">'+(purchTxQ?'No matching transactions':'No transactions')+'</div></div>');
+  renderPaged('rPurchaseTxList', filterReportTxFeed(feed, 'purchase'), item => item.kind === 'return' ? txReturnGroupRow(item.payload) : txGroupRowReport(item.payload), 'rPurchaseTxList',
+    '<div class="empty" style="padding:14px"><div class="empty-text">'+reportTxEmptyText('purchase', purchTxQ, purchTxQ?'No matching transactions':'No transactions')+'</div></div>');
 }
 
 function renderSaleReport() {
@@ -448,8 +478,8 @@ function renderSaleReport() {
     ...(saleAgg.groupedSaleTxns || []).map(g => ({ kind: 'bill', date: g.date, payload: g })),
     ...(saleAgg.groupedSaleReturnTxns || []).map(g => ({ kind: 'return', date: g.date, payload: g }))
   ].sort((a,b)=>new Date(b.date)-new Date(a.date));
-  renderPaged('rTxList', saleReportTxFeed, item => item.kind === 'return' ? txReturnGroupRow(item.payload) : txGroupRowReport(item.payload), 'rTxList',
-    '<div class="empty" style="padding:14px"><div class="empty-text">'+(saleTxQ?'No matching transactions':'No transactions')+'</div></div>');
+  renderPaged('rTxList', filterReportTxFeed(saleReportTxFeed, 'sale'), item => item.kind === 'return' ? txReturnGroupRow(item.payload) : txGroupRowReport(item.payload), 'rTxList',
+    '<div class="empty" style="padding:14px"><div class="empty-text">'+reportTxEmptyText('sale', saleTxQ, saleTxQ?'No matching transactions':'No transactions')+'</div></div>');
 }
 
 function renderPurchaseReport() {
@@ -561,8 +591,8 @@ function renderPurchaseReport() {
     ...(purchAgg.groupedPurchTxns || []).map(g => ({ kind: 'bill', date: g.date, payload: g })),
     ...(purchAgg.groupedPurchaseReturnTxns || []).map(g => ({ kind: 'return', date: g.date, payload: g }))
   ].sort((a,b)=>new Date(b.date)-new Date(a.date));
-  renderPaged('rPurchaseTxList', purchaseReportTxFeed, item => item.kind === 'return' ? txReturnGroupRow(item.payload) : txGroupRow(item.payload), 'rPurchaseTxList',
-    '<div class="empty" style="padding:14px"><div class="empty-text">'+(purchTxQ?'No matching transactions':'No purchase transactions')+'</div></div>');
+  renderPaged('rPurchaseTxList', filterReportTxFeed(purchaseReportTxFeed, 'purchase'), item => item.kind === 'return' ? txReturnGroupRow(item.payload) : txGroupRow(item.payload), 'rPurchaseTxList',
+    '<div class="empty" style="padding:14px"><div class="empty-text">'+reportTxEmptyText('purchase', purchTxQ, purchTxQ?'No matching transactions':'No purchase transactions')+'</div></div>');
 
   // Supplier dues — show ALL outstanding (not filtered by period), from central credit metrics
   const centralCreditAll = buildCreditMetrics('daily', todayStr());
