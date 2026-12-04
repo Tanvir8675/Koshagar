@@ -12,17 +12,20 @@ every calculation.
 
 | Case | Hand math | Database |
 |---|---|---|
-| 1. Cash sale 3 x 3.335 | form keeps price to the paisa → 3 x 3.34 = 10.02; paid in full | net 10.02, cash 10.02, due 0 |
+| 1. Cash sale 3 x 3.335 | rate kept as typed; 10.005 → 10.01; paid in full | rate 3.335, net 10.01, cash 10.01, due 0 |
 | 2. Cart 1 x 100.50, 1% discount | 1.005 → 1.01; net 99.49 | discount 1.01, cash 99.49, due 0 |
-| 3. Edit sale 1 → 2 x 4 = 8 | paid in full stays paid in full; 2.02 refunded | cash 8, due 0, drawer −2.02 |
+| 3. Edit sale 1 → 2 x 4 = 8 (form showed 3.335) | paid in full stays paid in full; 2.01 refunded | cash 8, due 0, drawer −2.01 |
 | 4. Credit 2 x 10, received 5 → edit 1 x 3 | payment capped at 3; 2 refunded | cash 3, due 0, receivable back to 29 |
 
 All entries were cancelled through the screen; the books returned to baseline
 (stock 5 / 50, cash 141, receivable 29, payable 70).
 
 ## Found along the way (not changed; for the user to decide)
-1. **The entry form rounds a typed price to 2 decimals** (3.335 → 3.34), and has always done so. The database
-   then works on 3.34 consistently, so there is no mismatch or phantom due.
+1. **Fixed on the user's instruction:** the entry form used to round a typed rate to 2 decimals (3.335 → 3.34,
+   giving 10.02). User rule: cash changes hands in whole taka, but rates stay fractional so bill totals come out
+   right. A rate now keeps 4 decimals (unit_price is numeric(18,4)) in single entry, the cart and the edit form;
+   only money (totals, cash, dues) is rounded to the paisa, by the database. A purchase in single entry still
+   derives its per-unit rate from the total (its total is right; the stored rate can differ in the 4th decimal).
 2. **"Clear Bill" does not clear the saved draft** (`clearEntryBill` in `frontend/modules/entry-cart.js`
    never calls `saveEntryDraft`). The cleared items come back the next time Sale or Purchase is opened, and they
    would be saved with the next entry.

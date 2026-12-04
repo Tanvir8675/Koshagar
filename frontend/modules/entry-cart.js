@@ -93,7 +93,11 @@ function readCurrentEntryLine(showToast=true) {
   const productId = document.getElementById('eProduct').value;
   const entryQty = round2(parseFloat(document.getElementById('eQty').value)); // in chosen unit
   // For PURCHASE this field is the line's TOTAL cost; for SALE it's unit price.
-  const price = round2(parseFloat(document.getElementById('ePrice').value));
+  // A rate keeps 4 decimals (3.335 stays 3.335); a TOTAL is money, 2 decimals.
+  const priceIsTotal = entryType === 'purchase' && entryPriceMode === 'total';
+  const price = priceIsTotal
+    ? round2(parseFloat(document.getElementById('ePrice').value))
+    : round4(parseFloat(document.getElementById('ePrice').value));
   if(!productId || !Number.isFinite(entryQty) || !Number.isFinite(price)) {
     if(showToast) toast('⚠️ Fill product, qty and ' + (entryType === 'purchase' ? 'total cost' : 'price'));
     return null;
@@ -125,7 +129,12 @@ function readCurrentEntryLine(showToast=true) {
   const total = (entryType === 'purchase' && entryPriceMode === 'total')
     ? round2(price)
     : round2(entryQty * price);
-  const pricePerBase = qty > 0 ? Number((total / qty).toFixed(6)) : price;
+  // Factor 1 and a typed rate: send the rate itself, so the database computes
+  // round(qty x rate, 2) from what the user typed. Only a converted unit or a
+  // typed total needs a per-base rate derived.
+  const pricePerBase = (!priceIsTotal && (Number(conv.factor) || 1) === 1)
+    ? price
+    : (qty > 0 ? Number((total / qty).toFixed(6)) : price);
   const saleDate = readAppDateValue('eDate');
   const reservedQty = entryType === 'sale'
     ? round2(entryBillItems.filter(it => it.productId === productId).reduce((s, it) => s + (Number(it.qty) || 0), 0))

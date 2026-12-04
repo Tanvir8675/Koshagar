@@ -1,11 +1,12 @@
 // Staging QA shop only, after migration 82. The screen sends only what the user
 // chose; the database computes the money. Worked by hand (exact decimals):
-//  1. Cash sale 3 x 3.335. The entry form keeps a price to the paisa (3.34, as
-//     it always has), so the line is 3 x 3.34 = 10.02; the database pays its own
-//     total: cash +10.02, due 0. (3 x 3.335 exact is proven by the SQL test.)
+//  1. Cash sale 3 x 3.335 = 10.005 -> 10.01. The rate is kept as typed (4
+//     decimals, as unit_price holds); the database computes the total and pays
+//     it in full: cash +10.01, due 0.  (Money is whole taka in the shop, but
+//     rates stay fractional so bill totals come out right.)
 //  2. Cart sale 1 x 100.50, discount 1% = 1.005 -> 1.01. Net 99.49, cash +99.49.
-//  3. Edit sale 1 (paid in full 10.02) to 2 x 4 = 8: stays paid in full,
-//     2.02 refunded, due 0.
+//  3. The edit form shows the stored rate 3.335. Edit sale 1 (paid in full
+//     10.01) to 2 x 4 = 8: stays paid in full, 2.01 refunded, due 0.
 //  4. Credit sale 2 x 10, received 5 (due 15); edit to 1 x 3 = 3: payment capped
 //     at 3, 2 refunded, due 0.
 // Everything is cancelled through the screen; the books must equal the baseline.
@@ -32,13 +33,13 @@ const c2=n=>Math.round(n*100)/100;
  const saleFacts=id=>p.evaluate(async id=>{
   const c2=n=>Math.round(n*100)/100;
   const [s]=await KoshApi.select('sales','id=eq.'+id+'&select=bill_discount,status');
-  const lines=await KoshApi.select('sale_lines','sale_id=eq.'+id+'&select=id,line_total');
+  const lines=await KoshApi.select('sale_lines','sale_id=eq.'+id+'&select=id,line_total,unit_price');
   const cash=await KoshApi.select('cash_ledger','source_id=eq.'+id+'&select=direction,amount');
   const bills=await KoshApi.select('party_bills','source_id=eq.'+id+'&select=id');
   let due=0;for(const bl of bills){const [v]=await KoshApi.select('v_bill_balances','bill_id=eq.'+bl.id+'&select=balance');due+=Number(v?.balance||0);}
   const gross=lines.reduce((a,l)=>a+Number(l.line_total),0);
   return {status:s.status,gross:c2(gross),discount:Number(s.bill_discount),net:c2(gross-Number(s.bill_discount)),
-   cash:c2(cash.reduce((a,x)=>a+(x.direction==='in'?1:-1)*Number(x.amount),0)),due:c2(due),lineIds:lines.map(l=>l.id)};
+   cash:c2(cash.reduce((a,x)=>a+(x.direction==='in'?1:-1)*Number(x.amount),0)),due:c2(due),lineIds:lines.map(l=>l.id),rates:lines.map(l=>Number(l.unit_price))};
  },id);
  const postedIds=()=>p.evaluate(async()=>(await KoshApi.selectAll('sales','shop_id=eq.'+ACTIVE_SHOP_ID+'&status=eq.posted&select=id')).map(x=>x.id));
  const newSale=async before=>{const n=(await postedIds()).filter(id=>!before.includes(id));assert.equal(n.length,1,'expected exactly one new posted sale');return n[0];};
@@ -57,9 +58,11 @@ const c2=n=>Math.round(n*100)/100;
   await p.locator('#rTabSale').click();await p.locator('#rSaleTxSearch').fill('');
   if(await p.locator('#rTxKind_sale_all').count())await p.locator('#rTxKind_sale_all').click();
  };
- const editLine=async(lineId,date,qty,price)=>{
+ const editLine=async(lineId,date,qty,price,expectShown)=>{
   await openReportRow(lineId,date);
   await p.locator(`button[onclick="editTx('${lineId}')"]:visible`).click();
+  log('   edit form shows rate',await p.locator('#etxPrice').inputValue());
+  if(expectShown)assert.equal(await p.locator('#etxPrice').inputValue(),expectShown);
   await p.locator('#etxQty').fill(qty);await p.locator('#etxPrice').fill(price);
   await p.getByRole('button',{name:'✅ Save Changes'}).click();await confirmIfAsked();return success();
  };
@@ -86,9 +89,9 @@ const c2=n=>Math.round(n*100)/100;
  let before=await postedIds();
  await startSale('3','3.335');await p.locator('#saveBtn').click();log('1. box:',JSON.stringify(await success()));
  const s1=await newSale(before);let f=await saleFacts(s1);let s=await snap();log('1. sale',JSON.stringify(f),'books',JSON.stringify(s));
- assert.deepEqual([f.net,f.cash,f.due],[10.02,10.02,0]);
- assert.equal(s.cash,c2(base.cash+10.02));assert.equal(s.receivable,base.receivable);
- log('PASS 1: paid in full = the database total 10.02, no phantom due');
+ assert.deepEqual([f.net,f.cash,f.due],[10.01,10.01,0]);assert.deepEqual(f.rates,[3.335]);
+ assert.equal(s.cash,c2(base.cash+10.01));assert.equal(s.receivable,base.receivable);
+ log('PASS 1: 3 x 3.335 kept as typed; database total 10.01 paid in full, no phantom due');
 
  // ---- 2. Cart with a 1% bill discount on 100.50 ----
  before=await postedIds();const cash1=s.cash;
@@ -107,12 +110,12 @@ const c2=n=>Math.round(n*100)/100;
 
  // ---- 3. Edit the paid-in-full sale down to 2 x 4 = 8 ----
  before=await postedIds();const cash2=s.cash;
- log('3. box:',JSON.stringify(await editLine((await saleFacts(s1)).lineIds[0],today,'2','4')));
+ log('3. box:',JSON.stringify(await editLine((await saleFacts(s1)).lineIds[0],today,'2','4','3.335')));
  const s3=await newSale(before);f=await saleFacts(s3);s=await snap();log('3. sale',JSON.stringify(f),'books',JSON.stringify(s));
  assert.equal((await saleFacts(s1)).status!=='posted',true,'the old sale must be reversed');
  assert.deepEqual([f.net,f.cash,f.due],[8,8,0]);
- assert.equal(s.cash,c2(cash2-2.02));assert.equal(s.receivable,base.receivable);
- log('PASS 3: paid-in-full edit stays paid in full; 2.02 refunded');
+ assert.equal(s.cash,c2(cash2-2.01));assert.equal(s.receivable,base.receivable);
+ log('PASS 3: paid-in-full edit stays paid in full; 2.01 refunded');
 
  // ---- 4. Part paid 5 of 2 x 10, edit to 1 x 3 ----
  before=await postedIds();

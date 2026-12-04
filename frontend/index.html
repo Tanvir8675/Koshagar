@@ -8172,6 +8172,15 @@ function round2(n) {
   const scaled = Math.abs(v) * 100;
   return sign * Math.round(scaled + 1e-6) / 100;
 }
+// A RATE, not money: kept to the 4 decimals unit_price holds (numeric(18,4)),
+// so 3 x 3.335 reaches the database as typed and the database works out 10.01.
+// Only money (totals, cash, dues) is rounded to the paisa.
+function round4(n) {
+  const v = Number(n);
+  if(!Number.isFinite(v)) return 0;
+  const sign = v < 0 ? -1 : 1;
+  return sign * Math.round(Math.abs(v) * 10000 + 1e-6) / 10000;
+}
 
 // ===== Money in integer paisa (poisha) — exact-arithmetic foundation =====
 // Float taka can't represent 0.1 exactly, so sums/comparisons drift. These
@@ -9170,6 +9179,17 @@ let __editLineFactor = 1;
 let __editLineTotal = 0;
 function onEditLineFieldInput() { __editLineTotal = 0; }
 
+// The rate to show in the edit form. On a plain line (factor 1) the rate the
+// database stored - 3.335 stays 3.335 - as long as qty x that rate is still the
+// line's total; otherwise the rate is derived from the exact total.
+function editRateFor(tx, shownQty, exactLineTotal, factor) {
+  const stored = Number(tx.entryUnitPrice);
+  if((Number(factor) || 1) === 1 && stored > 0 && round2(shownQty * stored) === round2(exactLineTotal)) {
+    return round4(stored);
+  }
+  return round2(exactLineTotal / shownQty);
+}
+
 function editTx(txId) {
   const idKey = String(txId);
   const tx = data.transactions.find(t => String(t.id) === idKey);
@@ -9200,7 +9220,7 @@ function editTx(txId) {
   const exactLineTotal = round2(Number(getDisplayLineTotal(tx)) || 0);
   __editLineTotal = exactLineTotal;
   document.getElementById('etxPrice').value = shownQty > 0
-    ? round2(exactLineTotal / shownQty)
+    ? editRateFor(tx, shownQty, exactLineTotal, editUnit.factor)
     : round2(getDisplayUnitPrice(tx));
   setAppDateValue('etxDate', tx.date || todayStr());
   document.getElementById('etxPriceLbl').textContent =
@@ -9249,7 +9269,7 @@ function setEditPurchasePriceMode(mode, tx = null) {
         const shownQty = round2(parseFloat(document.getElementById('etxQty')?.value) || 0);
         const exactTotal = round2(Number(activeTx.netAmount) || Number(activeTx.total) || 0);
         priceEl.value = shownQty > 0
-          ? round2(exactTotal / shownQty)
+          ? editRateFor(activeTx, shownQty, exactTotal, getEditLineUnit().factor)
           : Number(Number(activeTx.price || activeTx.netUnitCost || 0).toFixed(6));
       }
     } else {
@@ -9316,9 +9336,10 @@ async function saveEditTx() {
   const entryFactor = Number(editLineUnit.factor) > 0 ? Number(editLineUnit.factor) : 1;
   const cleanEntryQty = tx.type === 'return' ? roundQuantity(qty) : round2(qty);
   const cleanQty = tx.type === 'return' ? roundQuantity(cleanEntryQty * entryFactor) : round2(cleanEntryQty * entryFactor);
-  const editAmount = round2(price);
   const isEditingPurchase = tx.type === 'purchase';
   const purchaseEditUsesTotal = isEditingPurchase && editPurchasePriceMode === 'total';
+  // A total is money (2 decimals); a rate keeps the 4 decimals the database holds.
+  const editAmount = purchaseEditUsesTotal ? round2(price) : round4(price);
   // The exact money for this line. In 'total' mode the field IS the line total;
   // otherwise it is a rate per SELECTED unit, so entryQty × rate is the exact
   // amount — never baseQty × a rate that was rounded down to the base unit.
@@ -9333,10 +9354,14 @@ async function saveEditTx() {
   const editLineTotal = tx.type === 'return'
     ? getLinkedReturnExactTotal(data.transactions.find(t => String(t.id) === String(tx.linkedTxId)), tx.returnType, cleanQty, tx.id)
     : (purchaseEditUsesTotal ? editAmount
-      : (preservedTotal > 0 ? preservedTotal : round2(cleanEntryQty * (Number(price) || 0))));
+      : (preservedTotal > 0 ? preservedTotal : round2(cleanEntryQty * editAmount)));
   // Stored per-BASE-unit price is DERIVED from that total and kept at 6dp, so
   // |total − qty × price| stays inside the reconciliation validator's 0.01.
-  const cleanPrice = cleanQty > 0
+  // On a plain line the typed rate already gives that total; it is sent as typed.
+  const sendTypedRate = tx.type !== 'return' && !purchaseEditUsesTotal && entryFactor === 1
+    && round2(cleanQty * editAmount) === editLineTotal;
+  const cleanPrice = sendTypedRate ? editAmount
+    : cleanQty > 0
     ? Number((editLineTotal / cleanQty).toFixed(6))
     : (isEditingPurchase ? 0 : round2(price));
   const txDate = readAppDateValue('etxDate');
@@ -12074,10 +12099,10 @@ async function submitEntry() {
   const __baseQty = isReturnType ? roundQuantity(__entryQty * __factor) : round2(__entryQty * __factor);
   // Purchase 'total' mode: the field IS the line's TOTAL cost; 'unit' mode / sale: unit price × qty.
   const __lineTotal = (entryType === 'purchase' && entryPriceMode === 'total')
-    ? round2(price) : round2(__entryQty * round2(price));
+    ? round2(price) : round2(__entryQty * round4(price));
   const __isConv = !isCapitalType && (entryType === 'purchase' || __factor !== 1);
   const cleanQty = __isConv ? __baseQty : (isReturnType ? roundQuantity(qty) : round2(qty));
-  const cleanPrice = (__isConv && __baseQty > 0) ? Number((__lineTotal / __baseQty).toFixed(6)) : round2(price);
+  const cleanPrice = (__isConv && __baseQty > 0) ? Number((__lineTotal / __baseQty).toFixed(6)) : round4(price);
   if(isCapitalType){
     if(entryType === 'capital-out') {
       toast('ℹ️ Taking out investment is not available in this version.');
