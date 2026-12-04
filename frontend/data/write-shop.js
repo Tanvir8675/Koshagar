@@ -376,11 +376,12 @@ window.KoshWrite = (function () {
   // Money against a party's bills. The database allocates it oldest-first and
   // refuses anything above what is owed - the rule you set after the old app
   // let 6,026.22 of overpayments through.
-  const recordPayment = ({ date, party, direction, amount, method = 'cash', note, key }) =>
+  const recordPayment = ({ date, party, direction, side, amount, method = 'cash', note, key }) =>
     call('record_payment', {
       ...when(date),
       party_id: party,
       direction,                             // 'in' from a customer, 'out' to a supplier
+      party_side: side || null,
       amount: r2(amount),
       method,
       note: String(note || '')
@@ -397,15 +398,9 @@ window.KoshWrite = (function () {
       note: String(reason || '')
     }, key || newKey('adj'));
 
-  // The screens hold LINE ids (the flat shape they have always read), but a
-  // reversal undoes a DOCUMENT. This maps one to the other.
-  //
-  // Worth being clear about: reversing a line reverses the whole bill it belongs
-  // to. A five-line bill with one wrong line comes back entirely, and the bill is
-  // re-entered. That is a real change from the old app, which would happily
-  // delete one line and leave a bill whose total no longer matched its contents -
-  // and those mismatched bills are a large part of what made the old books hard
-  // to reconcile.
+  // A row action removes ONLY that line. The database rebuilds the remainder
+  // atomically, or reverses the document when its last line is removed.
+  // Never fall back to a whole-document reversal if the new RPC is unavailable.
   async function deleteTransaction(tx) {
     const t = String(tx && tx.type || '');
     if (t === 'capital-in' || t === 'capital-out') {
@@ -414,17 +409,10 @@ window.KoshWrite = (function () {
     if (t === 'adjustment') {
       return reverse({ type: 'adjustment', id: tx.id, reason: 'Removed in the app' });
     }
-    if (t === 'sale' || t === 'purchase') {
-      const kind = t === 'sale' ? 'sale_return' : 'purchase_return';
-      const doc  = await parentOf(tx.id, kind);
-      return reverse({ type: t, id: doc, reason: 'Removed in the app' });
-    }
-    if (t === 'return') {
-      // returnGroupId is the return DOCUMENT the line belongs to; tx.id is the
-      // line. Reversing puts the goods back where they were before the return
-      // and undoes the refund or the credit note it raised.
-      const doc = tx.returnGroupId || (await parentOfReturnLine(tx.id));
-      return reverse({ type: 'return', id: doc, reason: 'Removed in the app' });
+    if (t === 'sale' || t === 'purchase' || t === 'return') {
+      return call('remove_document_line', {
+        type: t, line_id: tx.id, reason: 'Selected line removed in the app'
+      }, newKey('remove-line'));
     }
     throw new Error(`Cannot remove a "${t}" entry.`);
   }
@@ -493,7 +481,7 @@ window.KoshWrite = (function () {
     }
     const lineId = patch.lineId || tx.id;
     const docId = type === 'return'
-      ? (tx.returnGroupId || await parentOfReturnLine(lineId))
+      ? await parentOfReturnLine(lineId)
       : await parentOf(lineId, type === 'sale' ? 'sale_return' : 'purchase_return');
 
     const { doc, lines } = await loadDocument(type, docId);
@@ -511,7 +499,10 @@ window.KoshWrite = (function () {
         unit_price: isEdited(l) ? Number(patch.unitPrice) : num(l.unit_price)
       }));
       const oldTotal = lines.reduce((s, l) => s + num(l.line_total), 0);
-      const newTotal = r2(outLines.reduce((s, l) => s + r2(l.qty_base * l.unit_price), 0));
+      const newTotal = r2(lines.reduce((sum, l) => sum + (isEdited(l)
+        ? (Number.isFinite(Number(patch.lineTotal)) ? Number(patch.lineTotal)
+          : r2(Number(patch.qtyBase) * Number(patch.unitPrice)))
+        : num(l.line_total)), 0));
       // A sale return pays money OUT, a purchase return takes it IN; either way
       // the refund already made is a positive amount of cash that moved.
       const prevRefund = Math.abs(await documentCash('returns', docId));
@@ -617,11 +608,12 @@ window.KoshWrite = (function () {
   // would otherwise silently rewrite all 5,000.
   const paymentDocId = (id) => String(id || '').split(':')[0];
 
-  const editPayment = ({ id, date, party, direction, amount, method = 'cash', note, summary }) =>
+  const editPayment = ({ id, date, party, direction, side, amount, method = 'cash', note, summary }) =>
     editOne('payment', paymentDocId(id), {
       ...when(date),
       party_id: party,
       direction,                             // 'in' from a customer, 'out' to a supplier
+      party_side: side || null,
       amount: r2(amount),
       method,
       note: String(note || '')

@@ -8,11 +8,23 @@
 // startEditExpense, deleteExtraExpense, addCashWithdrawal, cancelEditWithdrawal,
 // startEditWithdrawal, deleteCashWithdrawal, undoInvestmentTx, showStockAlerts).
 
+function retryVerifiedDashboard() {
+  KoshTotals.retryReportPeriod('daily', todayStr());
+  renderDashboard(true);
+}
+
 function renderDashboard(keepPaging = false) {
   if(!keepPaging) {
     ['todaySaleList','todayBuyList','todayReturnList'].forEach(id=>pgReset(id));
   }
   const now = todayStr();
+  if(!verifiedFinancialTotalsReady({type:'daily',date:now}, () => renderDashboard(true))) {
+    ['dashStats','dashCashSummary','categoryBreakdown','todaySaleList','todayBuyList','todayReturnList','dashCreditCard'].forEach(id => {
+      const el = document.getElementById(id); if(el) el.innerHTML = '';
+    });
+    document.getElementById('dashStats').innerHTML = '<div role="status" style="padding:20px">Verified database totals are loading or unavailable. No estimated balances are shown.<br><button type="button" onclick="retryVerifiedDashboard()">Retry database totals</button></div>';
+    return;
+  }
   const calc = getCentralCalculationBundle('daily', now);
   const snap = calc.snap;
   const metrics = calc.metrics;
@@ -21,7 +33,7 @@ function renderDashboard(keepPaging = false) {
   const dashAgg = ops.dashboardAggregates;
   // Revenue and profit from the database, on the same terms as the cash card:
   // the server's answer when there is one, this device's when there is not.
-  const srvEarned = window.KoshTotals ? KoshTotals.profitOn(now) : null;
+  const srvEarned = window.KoshTotals && !window.__READ_ONLY ? KoshTotals.profitOn(now) : null;
   const pickEarned = (field, local) => (srvEarned && srvEarned[field] != null)
     ? Math.round(Number(srvEarned[field]) * 100) / 100
     : local;
@@ -30,8 +42,9 @@ function renderDashboard(keepPaging = false) {
   const returnTotal = pickEarned('sale_return_revenue', metrics.sales.returnRevenue);
   const rev         = pickEarned('net_revenue', metrics.sales.netRevenue);
   const profit      = pickEarned('profit', metrics.sales.profit);
-  const pSpend      = metrics.dashboard.purchaseCashOut;
-  const pDue        = metrics.dashboard.supplierDueOpen;
+  const verifiedCash = window.__READ_ONLY ? null : KoshTotals.row(now);
+  const pSpend = verifiedCash ? round2(Number(verifiedCash.purchase_goods_out) + Number(verifiedCash.purchase_extra_out) + Number(verifiedCash.supplier_payment_out) - Number(verifiedCash.purchase_return_in)) : metrics.purchase.cashOutNow;
+  const pDue = window.__READ_ONLY ? metrics.business.supplierDueAll : round2(Number(KoshTotals.snapshotOn(now).supplier_payable));
   const low   = ops.lowStockCount;
   const out   = ops.outStockCount;
 
@@ -46,7 +59,7 @@ function renderDashboard(keepPaging = false) {
   // offline, or the migration not run yet - it falls back to this device's own
   // arithmetic, and the card says so; see serverCashNote below. The fallback is
   // announced on purpose: an unannounced one is a second source of truth.
-  const srvCash = window.KoshTotals ? KoshTotals.row(now) : null;
+  const srvCash = window.KoshTotals && !window.__READ_ONLY ? KoshTotals.row(now) : null;
   const pick = (field, local) => (srvCash && srvCash[field] != null)
     ? Math.round(Number(srvCash[field]) * 100) / 100
     : local;
@@ -94,7 +107,7 @@ function renderDashboard(keepPaging = false) {
   //
   // When the two agree, nothing is shown. A tick on every screen for a check
   // that passes every time is noise, and noise is not read.
-  const cashCheck = window.KoshTotals ? KoshTotals.lastCompare() : null;
+  const cashCheck = window.KoshTotals && !window.__READ_ONLY ? KoshTotals.lastCompare() : null;
   const cashDiffs = (cashCheck && cashCheck.date === now) ? (cashCheck.diffs || []) : [];
   const localCashInHand = Math.round((Number(metrics.cash.closingCash) || 0) * 100) / 100;
   const serverCashNote = !srvCash ? `
@@ -117,7 +130,7 @@ function renderDashboard(keepPaging = false) {
   document.getElementById('dashStats').innerHTML = `
     <div class="stat"><div class="stat-label">${t('todayRevenue')}</div><div class="stat-value ${rev>=0?'gold':'red'}">${fmt(rev)}</div><div class="stat-sub">Gross ${fmt(grossRev)}${billDiscount>0?' − Discount '+fmt(billDiscount):''} − Return ${fmt(returnTotal)} = Net ${fmt(rev)}</div></div>
     <div class="stat"><div class="stat-label">${t('todayProfit')}</div><div class="stat-value ${profit>=0?'green':'red'}">${fmt(profit)}</div>${returnTotal>0&&grossRev===0?`<div class="stat-sub" style="color:var(--red)">No sales today</div>`:''}</div>
-    <div class="stat"><div class="stat-label">${t('purchasedCash')}</div><div class="stat-value blue">${fmt(pSpend)}</div>${pDue>0?`<div class="stat-sub" style="color:var(--red)">Supplier due: ${fmt(pDue)}</div>`:`<div class="stat-sub">Fully paid</div>`}</div>
+    <div class="stat"><div class="stat-label">${'Supplier Cash Out (Net)'}</div><div class="stat-value blue">${fmt(pSpend)}</div>${pDue>0?`<div class="stat-sub" style="color:var(--red)">Supplier due: ${fmt(pDue)}</div>`:`<div class="stat-sub">Fully paid</div>`}</div>
     <div class="stat" style="cursor:pointer" onclick="showStockAlerts()"><div class="stat-label">${t('stockAlerts')}</div><div class="stat-value ${(low+out)>0?'red':'green'}">${low+out}</div><div class="stat-sub">${low} low · ${out} out</div></div>`;
 
   // Cash flow summary card (inserted before category breakdown)
@@ -262,9 +275,9 @@ function renderDashboard(keepPaging = false) {
   }
 
   // Category breakdown
-  const catBreakdown = dashAgg.byCategoryEntries.length===0
+  const catBreakdown = calc.report.saleReportAgg.byCategoryEntries.length===0
     ? '<div class="empty" style="padding:14px"><div class="empty-text">No sales today</div></div>'
-    : dashAgg.byCategoryEntries.map(([cat,d])=>{
+    : calc.report.saleReportAgg.byCategoryEntries.map(([cat,d])=>{
       const profit=d.revenue-d.cost;
       return `<div class="report-row">
         <div><div class="report-name">${cat}</div></div>

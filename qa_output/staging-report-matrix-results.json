@@ -1,0 +1,152 @@
+[
+  {
+    "shop": "active QA",
+    "from": "2026-10-27",
+    "to": "2026-10-27",
+    "checks": {
+      "purchase_products": true,
+      "purchase_categories": true,
+      "purchase_suppliers": true,
+      "purchase_qty": true,
+      "sale_revenue": true,
+      "cash_change_with_opening_resets": true,
+      "cash_closing": true,
+      "purchase_cash": true
+    }
+  },
+  {
+    "shop": "active QA",
+    "from": "2026-10-28",
+    "to": "2026-10-28",
+    "checks": {
+      "purchase_products": true,
+      "purchase_categories": true,
+      "purchase_suppliers": true,
+      "purchase_qty": true,
+      "sale_revenue": true,
+      "cash_change_with_opening_resets": true,
+      "cash_closing": true,
+      "purchase_cash": true
+    }
+  },
+  {
+    "shop": "active QA",
+    "from": "2026-10-29",
+    "to": "2026-10-29",
+    "checks": {
+      "purchase_products": true,
+      "purchase_categories": true,
+      "purchase_suppliers": true,
+      "purchase_qty": true,
+      "sale_revenue": true,
+      "cash_change_with_opening_resets": true,
+      "cash_closing": true,
+      "purchase_cash": true
+    }
+  },
+  {
+    "shop": "active QA",
+    "from": "2026-10-01",
+    "to": "2026-10-29",
+    "checks": {
+      "purchase_products": true,
+      "purchase_categories": true,
+      "purchase_suppliers": true,
+      "purchase_qty": true,
+      "sale_revenue": true,
+      "cash_change_with_opening_resets": true,
+      "cash_closing": true,
+      "purchase_cash": true
+    }
+  },
+  {
+    "shop": "active QA",
+    "from": "2026-01-01",
+    "to": "2026-10-29",
+    "checks": {
+      "purchase_products": true,
+      "purchase_categories": true,
+      "purchase_suppliers": true,
+      "purchase_qty": true,
+      "sale_revenue": true,
+      "cash_change_with_opening_resets": true,
+      "cash_closing": true,
+      "purchase_cash": true
+    }
+  },
+  {
+    "shop": "33609dce-fc4d-4030-9bf6-5d1e3defc6a8",
+    "from": "2026-10-27",
+    "to": "2026-10-27",
+    "checks": {
+      "purchase_products": true,
+      "purchase_categories": true,
+      "purchase_suppliers": true,
+      "purchase_qty": true,
+      "sale_revenue": true,
+      "cash_change_with_opening_resets": true,
+      "cash_closing": true,
+      "purchase_cash": true
+    }
+  },
+  {
+    "shop": "33609dce-fc4d-4030-9bf6-5d1e3defc6a8",
+    "from": "2026-10-28",
+    "to": "2026-10-28",
+    "checks": {
+      "purchase_products": true,
+      "purchase_categories": true,
+      "purchase_suppliers": true,
+      "purchase_qty": true,
+      "sale_revenue": true,
+      "cash_change_with_opening_resets": true,
+      "cash_closing": true,
+      "purchase_cash": true
+    }
+  },
+  {
+    "shop": "33609dce-fc4d-4030-9bf6-5d1e3defc6a8",
+    "from": "2026-10-29",
+    "to": "2026-10-29",
+    "checks": {
+      "purchase_products": true,
+      "purchase_categories": true,
+      "purchase_suppliers": true,
+      "purchase_qty": true,
+      "sale_revenue": true,
+      "cash_change_with_opening_resets": true,
+      "cash_closing": true,
+      "purchase_cash": true
+    }
+  },
+  {
+    "shop": "33609dce-fc4d-4030-9bf6-5d1e3defc6a8",
+    "from": "2026-10-01",
+    "to": "2026-10-29",
+    "checks": {
+      "purchase_products": true,
+      "purchase_categories": true,
+      "purchase_suppliers": true,
+      "purchase_qty": true,
+      "sale_revenue": true,
+      "cash_change_with_opening_resets": true,
+      "cash_closing": true,
+      "purchase_cash": true
+    }
+  },
+  {
+    "shop": "33609dce-fc4d-4030-9bf6-5d1e3defc6a8",
+    "from": "2026-01-01",
+    "to": "2026-10-29",
+    "checks": {
+      "purchase_products": true,
+      "purchase_categories": true,
+      "purchase_suppliers": true,
+      "purchase_qty": true,
+      "sale_revenue": true,
+      "cash_change_with_opening_resets": true,
+      "cash_closing": true,
+      "purchase_cash": true
+    }
+  }
+]

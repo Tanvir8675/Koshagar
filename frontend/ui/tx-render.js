@@ -68,12 +68,12 @@ function txRow(t, opts = {}) {
   if(t.type === 'sale' || t.type === 'purchase') {
     const returnType = t.type === 'sale' ? 'sale-return' : 'purchase-return';
     const linkedReturns = getLinkedReturnRows(t.id, returnType);
-    const returnedQty = round2(linkedReturns.reduce((s, r) => s + (Number(r.qty) || 0), 0));
+    const returnedQty = roundQuantity(linkedReturns.reduce((s, r) => s + (Number(r.qty) || 0), 0));
     if(returnedQty > 0) {
-      const baseQty = round2(Number(t._baseQty !== undefined ? t._baseQty : t.qty) || 0);
-      const netQty = round2(Math.max(0, baseQty - returnedQty));
+      const baseQty = roundQuantity(Number(t._baseQty !== undefined ? t._baseQty : t.qty) || 0);
+      const netQty = roundQuantity(Math.max(0, baseQty - returnedQty));
       const u = p?.unit || 'units';
-      linkedInfo += `<div style="font-size:0.68rem;color:var(--ink2);margin-top:3px;padding:3px 7px;background:var(--surface2);border-radius:6px;display:inline-block">Net after return: ${netQty} ${u} (Returned ${returnedQty})</div>`;
+      linkedInfo += `<div style="font-size:0.68rem;color:var(--ink2);margin-top:3px;padding:3px 7px;background:var(--surface2);border-radius:6px;display:inline-block">${returnSummaryLabel(t, returnedQty, netQty, u)}</div>`;
     }
   }
   const purchaseCostBreakdown = (t.type === 'purchase' && (Number(t.lineExtraCost) || 0) > 0)
@@ -96,6 +96,16 @@ function txRow(t, opts = {}) {
       <button class="del-btn" onclick="deleteTx('${t.id}')" title="Delete this entry" style="color:var(--red);opacity:0.6">✕</button>
     </div>
   </div>`;
+}
+
+function returnSummaryLabel(tx, returnedQty, remainingQty, unit) {
+  const s = tx.returnSummary;
+  const valid = s && String(s.line_id) === String(tx.id) && s.kind === tx.type &&
+    ['returned_qty','returned_amount','remaining_qty','remaining_amount'].every(k =>
+      s[k] !== null && s[k] !== undefined && s[k] !== '' && Number.isFinite(Number(s[k])));
+  const u = escapeHtml(String(unit));
+  if(!valid) return `Returned: ${escapeHtml(String(returnedQty))} ${u} · Remaining: ${escapeHtml(String(remainingQty))} ${u} · Return amounts unavailable — reload online`;
+  return `Returned: ${escapeHtml(String(Number(s.returned_qty)))} ${u} · Return amount: ${fmt(Number(s.returned_amount))}<br>Remaining: ${escapeHtml(String(Number(s.remaining_qty)))} ${u} · Remaining goods value: ${fmt(Number(s.remaining_amount))} (not bill due)`;
 }
 
 function getTxCustomerName(tx) {
@@ -312,11 +322,15 @@ function txReturnGroupRow(g) {
       return ((orig && getTxSupplierName(orig)) || r.supplier || '').trim();
     })
     .filter(Boolean))];
-  const partyBadge = customerNames.length
+  const customerOrSupplierBadge = customerNames.length
     ? `<div style="font-size:0.76rem;color:var(--ink2);line-height:1.2;margin-top:3px;padding:3px 7px;background:var(--green-light);border-radius:6px;display:inline-block">👤 Customer: <span style="font-weight:700;color:var(--ink)">${escapeHtml(customerNames.join(', '))}</span></div>`
     : (supplierNames.length
       ? `<div style="font-size:0.76rem;color:var(--ink2);line-height:1.2;margin-top:3px;padding:3px 7px;background:var(--blue-light);border-radius:6px;display:inline-block">🏪 Supplier: <span style="font-weight:700;color:var(--ink)">${escapeHtml(supplierNames.join(', '))}</span></div>`
       : '');
+  const isPurchaseReturn = g.rows.some(r => r.returnType === 'purchase-return');
+  const partyBadge = isPurchaseReturn && supplierNames.length
+    ? `<div style="font-size:0.76rem;color:var(--ink2);line-height:1.2;margin-top:3px;padding:3px 7px;background:var(--blue-light);border-radius:6px;display:inline-block">&#127978; Supplier: <span style="font-weight:700;color:var(--ink)">${escapeHtml(supplierNames.join(', '))}</span></div>`
+    : customerOrSupplierBadge;
   const items = g.rows.map(r => txRow(r, { suppressPartyBadge: true, suppressReturnMeta: true })).join('');
   return `<div style="border:1.5px solid var(--border);border-radius:12px;padding:10px 10px 4px;margin-bottom:10px;background:var(--surface)">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px">

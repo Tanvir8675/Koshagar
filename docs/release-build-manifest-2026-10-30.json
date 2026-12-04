@@ -1,0 +1,162 @@
+﻿[
+    {
+        "file":  "app.js",
+        "bytes":  10115,
+        "sha256":  "577F3B41030649AFEB0A19850767C872A7944695B3C336CA2527E3A3BF06E08F"
+    },
+    {
+        "file":  "config.js",
+        "bytes":  2400,
+        "sha256":  "7A56F0B27828A2C710DFDF2F5D743E19CF0BAB6C6D8EFA1E4209BDCC34E16A2A"
+    },
+    {
+        "file":  "index.html",
+        "bytes":  2906021,
+        "sha256":  "10D9A3B7F582D2741FE9251AF1D432F1482DCDBA6CF74E6E57417CF5102536F2"
+    },
+    {
+        "file":  "manifest.webmanifest",
+        "bytes":  576,
+        "sha256":  "C11A1EBC4DC6BDC3DE1C8766C6C70D13E5C4FEE6919CB83A1765340E9FBFAC77"
+    },
+    {
+        "file":  "service-worker.js",
+        "bytes":  3274,
+        "sha256":  "EB3D28C193DE4B7743A43BC1E9ED809AC1B6505FD49BA41D97B8BBDBEB9140BE"
+    },
+    {
+        "file":  "calc/financial.js",
+        "bytes":  27755,
+        "sha256":  "984FF9C28B0BE1CA90E42F80C2B3BE41C6E0DE8E28FE20BCEE4DD2E294D12C6A"
+    },
+    {
+        "file":  "data/auth.js",
+        "bytes":  10242,
+        "sha256":  "C70AFD4B835A9FFF94EE3B27934AD118949D445F4F04EF918E20E92A016E3893"
+    },
+    {
+        "file":  "data/load-shop.js",
+        "bytes":  15845,
+        "sha256":  "D9EC2CF9C62FC0EDCA0A29298DF257CDD9AFBCD0749F11E56EF1977A7F3DCFC9"
+    },
+    {
+        "file":  "data/server-totals.js",
+        "bytes":  17066,
+        "sha256":  "444FEB8D8E9F662D03205E641F36790F897AD8E700E5202F3687601A9F3C9B2B"
+    },
+    {
+        "file":  "data/supabase-api.js",
+        "bytes":  12346,
+        "sha256":  "829D82FF604CD546AE10A05E7CFC93DABAAC4D1B1535856445EF05D1E2AFB95D"
+    },
+    {
+        "file":  "data/write-shop.js",
+        "bytes":  18438,
+        "sha256":  "A13707B8C00DE29C69459203130BB9778FA26D1EA7436C870612D9EBE1BC769C"
+    },
+    {
+        "file":  "icons/Gemini_Generated_Image_.png",
+        "bytes":  1734905,
+        "sha256":  "F463963929B68C8BAAE9732E2CB4A9310FCF6C3DAD2AF7682FA4E757571A6582"
+    },
+    {
+        "file":  "icons/icon.png",
+        "bytes":  118397,
+        "sha256":  "C3351C304E4F90151014243334F2497E781B44E795389498DEAC1F5A6B41F720"
+    },
+    {
+        "file":  "icons/icon1.png",
+        "bytes":  385827,
+        "sha256":  "A63531129AFE50DFCD9045654F7191EE488304E0260A15F1744D0CA8C4DD7C1E"
+    },
+    {
+        "file":  "icons/icon_192.png",
+        "bytes":  66524,
+        "sha256":  "66F876DD5713D2C5AFB3E1DD285A63C5E458FDC02DF0D69505875EEEF0305EA8"
+    },
+    {
+        "file":  "icons/icon_512.png",
+        "bytes":  470366,
+        "sha256":  "D4854D5ED355346D3420CE30BA066879B9FB178454A03D33B93ED895B159575C"
+    },
+    {
+        "file":  "icons/logo_topbar.png",
+        "bytes":  13833,
+        "sha256":  "7B6D4945B7B3279EE31696468D11CA4DF134709EA0E3666B12AE28E6397C668D"
+    },
+    {
+        "file":  "modules/adjustments.js",
+        "bytes":  10043,
+        "sha256":  "DFD49D0552F5960EC614DDF9BE576D2160D7B8755BB75ABE36EB5114F29C1CE0"
+    },
+    {
+        "file":  "modules/backup.js",
+        "bytes":  37373,
+        "sha256":  "0AB1A6C930E9EFBEF05A93BD4AB23BB40D1D2597D522C1FE9535C1AF474B4F86"
+    },
+    {
+        "file":  "modules/cashbook.js",
+        "bytes":  5336,
+        "sha256":  "B539B896F90CD12F23A01FBCB1B1FEDEEB709FB591352B49243E8F09760CAE6A"
+    },
+    {
+        "file":  "modules/credit-page.js",
+        "bytes":  34457,
+        "sha256":  "EC63CA9CE2ECBB03C200DD954244DE195370865BD777919161B4D96EC834AC9D"
+    },
+    {
+        "file":  "modules/entry-cart.js",
+        "bytes":  19384,
+        "sha256":  "6BF124D7737620AEEBAA9CA7FB0C91CC10C9F738BDB211C8E476595F5B13D143"
+    },
+    {
+        "file":  "modules/inventory.js",
+        "bytes":  20464,
+        "sha256":  "B476AEE41A9784A56C916388ABEF592973E756215140C87BEE18CFFB71B9AC68"
+    },
+    {
+        "file":  "modules/invoice.js",
+        "bytes":  16779,
+        "sha256":  "8FF17D02ED82BEBBFFF2E0A7DBBAA14A7ECFFCCE4B9A2CEEA1E36BA331783E53"
+    },
+    {
+        "file":  "modules/payments.js",
+        "bytes":  18535,
+        "sha256":  "91639DFF0A5C2239E2FD6F3E733FED3295252DCA8D996CD90CA0A824A37024D8"
+    },
+    {
+        "file":  "modules/reliability.js",
+        "bytes":  11412,
+        "sha256":  "FE6B36E779EF6304E09D37C7A33B39F19C6284A274C7D66BBE39420F5E10CB20"
+    },
+    {
+        "file":  "modules/reports.js",
+        "bytes":  65370,
+        "sha256":  "7EB3AFB34F0AC2669F135954980D573F2953D9E38FF3DAD80E40122BA501AC1C"
+    },
+    {
+        "file":  "modules/statement.js",
+        "bytes":  13283,
+        "sha256":  "24128F3E463C91C80A320DC48D2C8C37A5E4B2B770328F8E5EF33FD49F2D8B15"
+    },
+    {
+        "file":  "ui/dashboard.js",
+        "bytes":  29408,
+        "sha256":  "49A74676311CC867AC7B7A7857A8335E90D37EF52CC98A2769218250147BDE61"
+    },
+    {
+        "file":  "ui/tx-render.js",
+        "bytes":  20710,
+        "sha256":  "890247A345EF0769C7E0A56A624914191452EFECF105779C63AD42CBCD1D1850"
+    },
+    {
+        "file":  "vendor/sql-wasm.js",
+        "bytes":  49857,
+        "sha256":  "558A72C3AB3415D0E6D243CFD23F9D61543600D59054B4B7B8DA3CD65F6B9FD4"
+    },
+    {
+        "file":  "vendor/sql-wasm.wasm",
+        "bytes":  655300,
+        "sha256":  "D7E61B828523001F26CE0B3F88DABCF6C12E5E6EDF80EB4F08B26AC7B946FF88"
+    }
+]

@@ -61,12 +61,12 @@ function supplierCreditAuditContext(sc, extra = {}) {
 
 function getOpenCustomerCreditsByKey(customerKey) {
   return (data.credits || [])
-    .filter(c => !isCreditArchived(c) && getCreditCustomerKey(c) === customerKey && getCreditDue(c) > 0.0001)
+    .filter(c => !isCreditArchived(c) && creditSideOf(c) === 'customer' && getCreditCustomerKey(c) === customerKey && getCreditDue(c) > 0.0001)
     .sort((a,b)=>new Date(a.date)-new Date(b.date));
 }
 function getOpenSupplierCreditsByKey(supplierKey) {
   return (data.supplierCredits || [])
-    .filter(sc => !isCreditArchived(sc) && getSupplierIdentityKey(sc) === supplierKey && getSupplierDue(sc) > 0.0001)
+    .filter(sc => !isCreditArchived(sc) && !sc.isLoan && creditSideOf(sc) === 'supplier' && getSupplierIdentityKey(sc) === supplierKey && getSupplierDue(sc) > 0.0001)
     .sort((a,b)=>new Date(a.date)-new Date(b.date));
 }
 
@@ -93,14 +93,24 @@ function openPayModalByCustomerKey(customerKey) {
   setTimeout(()=>document.getElementById('pmAmount').focus(),100);
 }
 
+function setSupplierPaymentLabels(isLoan) {
+  document.getElementById('supPayModalTitle').textContent = isLoan ? '🏦 Pay Loan' : '🏪 Pay Supplier';
+  document.getElementById('supPmTotalLabel').textContent = isLoan ? 'Loan Amount' : 'Total Purchase Amount';
+  document.getElementById('supPmDueLabel').textContent = isLoan ? 'Loan Due' : 'Supplier Due';
+}
+
 function openSupplierPayModalByKey(supplierKey) {
   const credits = getOpenSupplierCreditsByKey(supplierKey);
   if(!credits.length) { toast('⚠️ No unpaid bill found for this person.'); return; }
   activeSupCreditId = null;
   activeSupSupplierKey = supplierKey;
-  const total = round2(credits.reduce((s,c)=>s+(Number(c.total)||0),0));
-  const paid = round2(credits.reduce((s,c)=>s+getSupplierTotalPaid(c),0));
+  setSupplierPaymentLabels(credits.every(c => c.isLoan));
   const due = round2(credits.reduce((s,c)=>s+getSupplierDue(c),0));
+  // Match the credit list: supplier returns/credits reduce the net purchase
+  // total and count toward the amount settled, even though they are not cash
+  // payment allocations on the payable bill.
+  const total = round2(due + credits.reduce((s,c)=>s+getSupplierTotalPaid(c),0));
+  const paid = round2(total - due);
   const titleName = credits[0].supplierName || 'Supplier';
   document.getElementById('supPayModalSub').textContent = `Combined payment to ${titleName} (${credits.length} bill${credits.length>1?'s':''})`;
   document.getElementById('supPmTotal').textContent = fmt(total);
@@ -151,7 +161,8 @@ function updatePayPreview() {
   const prev   = document.getElementById('pmPreview');
   if(paying>0) {
     prev.style.display='block';
-    document.getElementById('pmRemaining').textContent = after<=0?'✅ Fully Settled!':fmt(after);
+    document.getElementById('pmRemaining').textContent = !moneyLte(paying,due)
+      ? 'Amount exceeds outstanding balance' : after<=0?'✅ Fully Settled!':fmt(after);
   } else {
     prev.style.display='none';
   }
@@ -190,7 +201,7 @@ async function savePayment() {
         : getOpenCustomerCreditsByKey(activePayCustomerKey)[0];
       if(!credit || !credit.partyId) throw new Error('No customer selected for this payment.');
       return KoshWrite.recordPayment({
-        date, party: credit.partyId, direction: 'in', amount, note
+        date, party: credit.partyId, direction: 'in', side: creditSideOf(credit), amount, note
       });
     },
     onSuccess: () => closePayModal()
@@ -263,12 +274,16 @@ function openSupplierPayModal(scId) {
   if(!sc) return;
   activeSupCreditId = scId;
   activeSupSupplierKey = null;
-  const due  = getSupplierDue(sc);
+  const due = getSupplierDue(sc);
   const paid = getSupplierTotalPaid(sc);
+  const total = Number(sc.total) || 0;
   const p    = getProd(sc.productId);
   const isMulti = Array.isArray(sc.products) && sc.products.length > 1;
-  document.getElementById('supPayModalSub').textContent = `Payment to ${sc.supplierName} for ${isMulti ? 'multiple items' : (p?.name||'?')}`;
-  document.getElementById('supPmTotal').textContent = fmt(sc.total);
+  setSupplierPaymentLabels(!!sc.isLoan);
+  document.getElementById('supPayModalSub').textContent = sc.isLoan
+    ? `Loan repayment to ${sc.lenderName || sc.supplierName || 'lender'}`
+    : `Payment to ${sc.supplierName} for ${isMulti ? 'multiple items' : (p?.name||'?')}`;
+  document.getElementById('supPmTotal').textContent = fmt(total);
   document.getElementById('supPmPaid').textContent  = fmt(paid);
   document.getElementById('supPmDue').textContent   = fmt(due);
   document.getElementById('supPmAmount').value      = '';
@@ -295,7 +310,8 @@ function updateSupplierPayPreviewModal() {
   const prev   = document.getElementById('supPmPreview');
   if(paying>0) {
     prev.style.display='block';
-    document.getElementById('supPmRemaining').textContent = after<=0?'✅ Fully Settled!':fmt(after);
+    document.getElementById('supPmRemaining').textContent = !moneyLte(paying,due)
+      ? 'Amount exceeds outstanding balance' : after<=0?'✅ Fully Settled!':fmt(after);
   } else {
     prev.style.display='none';
   }
@@ -312,8 +328,22 @@ function closeSupplierPayModal() {
 let activeEditPaymentId = null;
 let activeEditPaymentType = null;
 
+function paymentRowsForType(type) {
+  return type === 'supplier'
+    ? [...(data.supplierPayments || []), ...(data.loanPayments || [])]
+    : (data.payments || []);
+}
+
+function paymentDocumentAmount(row, type) {
+  if(Number.isFinite(Number(row.paymentTotal))) return round2(Number(row.paymentTotal));
+  const docId = String(row.paymentId || row.id).split(':')[0];
+  return round2(paymentRowsForType(type)
+    .filter(p => String(p.paymentId || p.id).split(':')[0] === docId)
+    .reduce((sum, p) => sum + (Number(p.amount) || 0), 0));
+}
+
 function editPaymentEntry(paymentId, type) {
-  const arr = type === 'supplier' ? (data.supplierPayments||[]) : (data.payments||[]);
+  const arr = paymentRowsForType(type);
   const p = arr.find(x => String(x.id) === String(paymentId));
   if(!p) { toast('❌ This payment could not be found.'); return; }
   activeEditPaymentId = paymentId;
@@ -322,8 +352,8 @@ function editPaymentEntry(paymentId, type) {
   const parentName = type === 'supplier'
     ? ((data.supplierCredits||[]).find(sc => String(sc.id) === String(p.scId))?.supplierName || 'Supplier')
     : ((data.credits||[]).find(c => String(c.id) === String(p.creditId))?.customerName || 'Customer');
-  document.getElementById('editPayModalSub').textContent = parentName;
-  document.getElementById('editPmAmount').value = p.amount;
+  document.getElementById('editPayModalSub').textContent = `${parentName} — whole payment, including all bill allocations`;
+  document.getElementById('editPmAmount').value = paymentDocumentAmount(p, type);
   setAppDateValue('editPmDate', p.date);
   document.getElementById('editPmNote').value = p.note || '';
   document.getElementById('editPayModalOverlay').classList.add('active');
@@ -347,30 +377,8 @@ async function saveEditPayment() {
   const paymentId = activeEditPaymentId;
   const type = activeEditPaymentType;
 
-  // Pre-check: new amount must not exceed remaining due (excluding this payment's own contribution)
-  if(type === 'supplier') {
-    const sp = (data.supplierPayments||[]).find(x => String(x.id) === String(paymentId));
-    if(sp) {
-      const sc = (data.supplierCredits||[]).find(c => String(c.id) === String(sp.scId));
-      if(sc) {
-        const otherPaid = round2((data.supplierPayments||[]).filter(x => String(x.id) !== String(paymentId) && String(x.scId) === String(sp.scId)).reduce((s,x)=>s+(Number(x.amount)||0),0));
-        const initialPaid = Number(sc.paid) || 0;
-        const maxAllowed = round2((Number(sc.total)||0) - initialPaid - otherPaid);
-        if(!moneyLte(amount, maxAllowed)) { toast('⚠️ The amount cannot be more than the remaining due.'); return; }
-      }
-    }
-  } else {
-    const cp = (data.payments||[]).find(x => String(x.id) === String(paymentId));
-    if(cp) {
-      const cr = (data.credits||[]).find(c => String(c.id) === String(cp.creditId));
-      if(cr) {
-        const otherPaid = round2((data.payments||[]).filter(x => String(x.id) !== String(paymentId) && String(x.creditId) === String(cp.creditId)).reduce((s,x)=>s+(Number(x.amount)||0),0));
-        const initialPaid = Number(cr.paid) || 0;
-        const maxAllowed = round2((Number(cr.total)||0) - initialPaid - otherPaid);
-        if(!moneyLte(amount, maxAllowed)) { toast('⚠️ The amount cannot be more than the remaining due.'); return; }
-      }
-    }
-  }
+  // The server edits and reallocates the entire document atomically. A slice's
+  // bill balance cannot validate that document (which may include an advance).
 
   await runEngineCommand({
     label: type === 'supplier' ? 'editSupplierPayment' : 'editCustomerPayment',
@@ -381,7 +389,7 @@ async function saveEditPayment() {
     // The party's due, the drawer and the bill's paid/unpaid state are all read
     // back from those allocations, so none of them can be left behind.
     server: () => {
-      const arr = type === 'supplier' ? (data.supplierPayments || []) : (data.payments || []);
+      const arr = paymentRowsForType(type);
       const row = arr.find(x => String(x.id) === String(paymentId));
       if(!row) throw new Error('Payment not found');
       if(!row.partyId) throw new Error('This payment is not linked to a customer or supplier.');
@@ -390,11 +398,12 @@ async function saveEditPayment() {
         date,
         party: row.partyId,
         direction: type === 'supplier' ? 'out' : 'in',
+        side: row.paymentSide || undefined,
         amount,
         method: row.method || 'cash',
         note,
         summary: describeChanges([
-          ['Amount', round2(Number(row.amount) || 0), amount, fmt],
+          ['Amount', paymentDocumentAmount(row, type), amount, fmt],
           ['Date', dateToYMDLocal(row.date) || '', date],
           ['Note', String(row.note || ''), note]
         ])
@@ -417,7 +426,7 @@ async function deletePaymentEntry(paymentId, type) {
     // Reversed, not deleted: the money is put back on the party's account and
     // taken out of the drawer again, and both halves stay readable.
     server: () => {
-      const arr = type === 'supplier' ? (data.supplierPayments || []) : (data.payments || []);
+      const arr = paymentRowsForType(type);
       const row = arr.find(p => String(p.id) === String(paymentId));
       if(!row) throw new Error('Payment not found');
       return KoshWrite.deletePayment(row.paymentId || row.id, 'Removed in the app');
@@ -426,28 +435,32 @@ async function deletePaymentEntry(paymentId, type) {
 }
 
 async function saveSupplierPayment() {
+  const selectedCredit = activeSupCreditId !== null
+    ? data.supplierCredits.find(s => s.id === activeSupCreditId)
+    : getOpenSupplierCreditsByKey(activeSupSupplierKey)[0];
+  const isLoan = !!selectedCredit?.isLoan;
   const amount = round2(parseFloat(document.getElementById('supPmAmount').value));
   const date   = readAppDateValue('supPmDate');
-  if(!(await requireMonthUnlockOverride(date, 'supplier due payment'))) return;
+  if(!(await requireMonthUnlockOverride(date, isLoan ? 'loan repayment' : 'supplier due payment'))) return;
   const note   = document.getElementById('supPmNote').value.trim();
   const due = activeSupCreditId !== null
     ? getSupplierDue(data.supplierCredits.find(s=>s.id===activeSupCreditId))
     : round2(getOpenSupplierCreditsByKey(activeSupSupplierKey).reduce((s,c)=>s+getSupplierDue(c),0));
   clearPayError('supPmError');
   if(!amount||amount<=0) { setPayError('supPmError', '⚠️ Enter a valid amount greater than 0'); return; }
-  if(!moneyLte(amount, due)) { setPayError('supPmError', '⚠️ The amount cannot be more than the supplier due.'); return; }
+  if(!moneyLte(amount, due)) { setPayError('supPmError', isLoan ? '⚠️ The amount cannot be more than the loan due.' : '⚠️ The amount cannot be more than the supplier due.'); return; }
   if(activeSupCreditId === null && !activeSupSupplierKey) { setPayError('supPmError', '⚠️ No supplier credit selected'); return; }
   await runEngineCommand({
     label: 'saveSupplierPayment',
     refresh: 'tx',
-    successToast: '✅ Supplier payment recorded!',
+    successToast: isLoan ? '✅ Loan payment recorded!' : '✅ Supplier payment recorded!',
     server: () => {
       const sc = activeSupCreditId !== null
         ? data.supplierCredits.find(x => x.id === activeSupCreditId)
         : getOpenSupplierCreditsByKey(activeSupSupplierKey)[0];
       if(!sc || !sc.partyId) throw new Error('No supplier selected for this payment.');
       return KoshWrite.recordPayment({
-        date, party: sc.partyId, direction: 'out', amount, note
+        date, party: sc.partyId, direction: 'out', side: sc.isLoan ? 'loan' : creditSideOf(sc), amount, note
       });
     },
     onSuccess: () => closeSupplierPayModal()

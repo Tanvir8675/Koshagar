@@ -46,6 +46,8 @@ img, svg, canvas, video { max-width: 100%; height: auto; }
 body.auth-booting .topbar,
 body.auth-booting .bottom-nav,
 body.auth-booting .page { display: none !important; }
+body:not(.auth-booting) #bootStatus { display: none; }
+#bootStatus { padding: 48px 24px; text-align: center; }
 
 .topbar { background: var(--ink); color: #fff; padding: 14px 16px 12px; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; position: sticky; top: 0; z-index: 100; }
 /* The closed-books warning stays on screen while scrolling, and the topbar
@@ -895,6 +897,7 @@ input:checked + .toggle-slider:before { transform: translateX(18px); }
 </style>
 </head>
 <body class="auth-booting">
+<div id="bootStatus" role="status">Opening KoshAgar…</div>
 
 <div class="toast" id="toast"></div>
 <div class="reset-overlay" id="appPromptOverlay"></div>
@@ -1303,7 +1306,7 @@ input:checked + .toggle-slider:before { transform: translateX(18px); }
     <input type="password" id="lockPw" placeholder="Password" autocomplete="current-password" data-lpignore="true" data-1p-ignore="true">
     <button class="lock-unlock" id="lockUnlockBtn" onclick="submitUnlock()">Unlock</button>
     <div class="lock-error" id="lockError"></div>
-    <button class="lock-out" onclick="lockLogoutInstead()">Log out instead</button>
+    <button class="lock-out" onclick="lockLogoutInstead(event)">Log out instead</button>
   </div>
 </div>
 
@@ -1562,11 +1565,11 @@ input:checked + .toggle-slider:before { transform: translateX(18px); }
 <!-- SUPPLIER PAYMENT MODAL -->
 <div class="pay-modal-overlay" id="supPayModalOverlay" onclick="closeSupplierPayModal()"></div>
 <div class="pay-modal" id="supPayModal">
-  <div class="pay-modal-title">🏪 Pay Supplier</div>
+  <div class="pay-modal-title" id="supPayModalTitle">🏪 Pay Supplier</div>
   <div class="pay-modal-sub" id="supPayModalSub"></div>
   <div style="background:var(--surface2);border-radius:10px;padding:10px 13px;margin-bottom:14px">
     <div style="display:flex;justify-content:space-between;margin-bottom:4px">
-      <span style="font-size:0.78rem;color:var(--ink2)">Total Purchase Amount</span>
+      <span id="supPmTotalLabel" style="font-size:0.78rem;color:var(--ink2)">Total Purchase Amount</span>
       <span style="font-weight:700;font-size:0.9rem" id="supPmTotal"></span>
     </div>
     <div style="display:flex;justify-content:space-between;margin-bottom:4px">
@@ -1574,7 +1577,7 @@ input:checked + .toggle-slider:before { transform: translateX(18px); }
       <span style="font-weight:700;font-size:0.9rem;color:var(--blue)" id="supPmPaid"></span>
     </div>
     <div style="display:flex;justify-content:space-between;border-top:1px solid var(--border);padding-top:6px;margin-top:4px">
-      <span style="font-size:0.78rem;color:var(--red);font-weight:700">Supplier Due</span>
+      <span id="supPmDueLabel" style="font-size:0.78rem;color:var(--red);font-weight:700">Supplier Due</span>
       <span style="font-weight:700;font-size:1rem;color:var(--red)" id="supPmDue"></span>
     </div>
   </div>
@@ -3705,7 +3708,7 @@ async function handleResendResetCode() {
 
 // Everything that happens once the session is real. Shared by sign-in and by
 // the sign-up confirmation, so the two can never drift apart.
-async function enterApp() {
+async function enterApp({ dataLoaded = false } = {}) {
   isLoggedIn = true;
   stopOtpCountdown();
   // A new session gets a new chance to expire.
@@ -3724,7 +3727,7 @@ async function enterApp() {
   document.getElementById('page-dashboard').classList.add('active');
   closeAllTransientOverlays();
   try {
-    if(typeof loadData === 'function') {
+    if(!dataLoaded && typeof loadData === 'function') {
       await loadData();
     }
     // Data source of truth is local SQLite only. Cloud auth may exist, but app
@@ -3734,9 +3737,6 @@ async function enterApp() {
     }
     if(typeof setupProductForm === 'function') {
       setupProductForm();
-    }
-    if(typeof setSyncUI === 'function') {
-      setSyncUI('synced');
     }
   } catch(e) {
     console.error('Login data load failed:', e);
@@ -4802,7 +4802,7 @@ function initDB() {
 
 function setSyncUI(state) {
   document.getElementById('syncDot').className = 'sync-dot ' + state;
-  document.getElementById('syncText').textContent = { synced:'Synced', syncing:'Saving…', offline:'Local only' }[state] || state;
+  document.getElementById('syncText').textContent = { synced:'Synced', syncing:'Loading…', offline:'Local only' }[state] || state;
 }
 
 function toggleSettingsSection(name) {
@@ -5343,12 +5343,28 @@ function collectCriticalMismatches(dataset = data) {
       }
     });
     const netPaid = round2(Math.max(0, paid - refunded));
-    if(netPaid - total > 0.01) issues.push(`Customer credit overpaid #${c.id}`);
+    const serverBill = window.KoshTotals && KoshTotals.billRow
+      ? KoshTotals.billRow(c.id) : undefined;
+    if (serverBill) {
+      if (Number(serverBill.allocated) - Number(serverBill.amount) > 0.01) {
+        issues.push(`Customer credit overpaid #${c.id}`);
+      }
+    } else if(netPaid - total > 0.01) {
+      issues.push(`Customer credit overpaid #${c.id}`);
+    }
   });
   (dataset.supplierCredits || []).forEach(sc => {
     const total = round2(Number(sc.total) || 0);
     const paid = round2((Number(sc.paid) || 0) + (dataset.supplierPayments || []).filter(p => String(p.scId) === String(sc.id)).reduce((s, p) => s + (Number(p.amount) || 0), 0));
-    if(paid - total > 0.01) issues.push(`Supplier credit overpaid #${sc.id}`);
+    const serverBill = window.KoshTotals && KoshTotals.billRow
+      ? KoshTotals.billRow(sc.id) : undefined;
+    if (serverBill) {
+      if (Number(serverBill.allocated) - Number(serverBill.amount) > 0.01) {
+        issues.push(`Supplier credit overpaid #${sc.id}`);
+      }
+    } else if(paid - total > 0.01) {
+      issues.push(`Supplier credit overpaid #${sc.id}`);
+    }
   });
   // There is no "archived credit still due" check any more: a bill is never
   // archived or deleted now, it is reversed, and a reversed bill is not loaded
@@ -5743,7 +5759,14 @@ async function runDatabaseHealthCheck() {
     };
     if(view) {
       compare('Cash in hand', round2(view.cashInHand), serverCash);
-      compare('Stock value', round2(view.stockValue), serverStock);
+      // The stock screen uses v_product_stock once it has loaded. Do not
+      // compare the server-backed screen with the browser's legacy FIFO replay:
+      // that replay is retained only as an offline fallback and can legitimately
+      // differ when the database contains reversals or historical corrections.
+      const screenStock = (window.KoshTotals && KoshTotals.stockLoaded())
+        ? round2(stockRows.reduce((t, r) => t + (Number(r.stock_value) || 0), 0))
+        : round2(view.stockValue);
+      compare('Stock value', screenStock, serverStock);
       compare('Customer due', round2(view.customerDueAll), serverRecv);
       // A LOAN IS A DEBT, BUT IT IS NOT A SUPPLIER'S DEBT.
       //
@@ -5850,8 +5873,16 @@ function runScenarioSuite() {
   check(typeof renderCreditPage === 'function', 'Credit page renderer', 'renderCreditPage available', 'Credit page module not loaded');
   const creditDueSample = round2(Math.max(0, 1000 - 200 - 300 + 50));
   check(creditDueSample === 550, 'Credit due formula', 'total − paid − payments + returns = due', `Expected 550, got ${creditDueSample}`);
-  const orphanCustPay = (data.payments || []).filter(p => !(data.credits || []).some(c => c.id === p.creditId)).length;
-  const orphanSupPay = (data.supplierPayments || []).filter(p => !(data.supplierCredits || []).some(sc => sc.id === p.scId)).length;
+  // Blank bill ids are valid advances: the money is on the party, not attached
+  // to an invoice yet. Only a non-empty id can be an orphan.
+  const orphanCustPay = (data.payments || []).filter(p => {
+    const billId = String(p.creditId || '');
+    return billId && !(data.credits || []).some(c => String(c.id) === billId);
+  }).length;
+  const orphanSupPay = (data.supplierPayments || []).filter(p => {
+    const billId = String(p.scId || '');
+    return billId && !(data.supplierCredits || []).some(sc => String(sc.id) === billId);
+  }).length;
   check(orphanCustPay === 0 && orphanSupPay === 0, 'Credit payment linkage', 'All payments linked to credit records', `Orphan pays: customer=${orphanCustPay} supplier=${orphanSupPay}`);
   if(window.KoshDB && KoshDB.available) {
     const sqlCr = KoshDB.rowCount('credits');
@@ -5988,6 +6019,10 @@ function cacheSnapshot(shopId, shopName) {
       at: Date.now(),
       shopId,
       shopName: shopName || 'KoshAgar',
+      billBalances: window.KoshTotals && KoshTotals.billsLoaded()
+        ? Object.fromEntries([...(data.credits || []), ...(data.supplierCredits || [])]
+          .map(c => [String(c.id), KoshTotals.billBalance(c.id)])
+          .filter(([, balance]) => balance !== undefined)) : null,
       data
     };
     const json = JSON.stringify(snapshot);
@@ -6024,8 +6059,29 @@ function isReadOnlyMode() {
   return window.__READ_ONLY === true;
 }
 
+let cachedInputObserver = null;
+function syncCachedInputAccess() {
+  const filters = new Set(['creditSearch','stockSearch','productSearch','rType','rDate','rStartDate','rEndDate','rSaleTxSearch','rPurchTxSearch']);
+  document.querySelectorAll('.page input, .page select, .page textarea, .modal input, .modal select, .modal textarea').forEach(el => {
+    if(window.__READ_ONLY && !filters.has(el.id) && el.type !== 'search') {
+      if(!el.disabled) { el.dataset.cacheDisabled = 'true'; el.disabled = true; }
+    } else if(el.dataset.cacheDisabled === 'true') {
+      el.disabled = false; delete el.dataset.cacheDisabled;
+    }
+  });
+}
 function setReadOnlyMode(on, snapshot) {
   window.__READ_ONLY = !!on;
+  cachedInputObserver?.disconnect();
+  syncCachedInputAccess();
+  if(on) {
+    cachedInputObserver = new MutationObserver(syncCachedInputAccess);
+    cachedInputObserver.observe(document.body,{childList:true,subtree:true});
+  }
+  window.__CACHED_SNAPSHOT_AVAILABLE = !!(on && snapshot?.data && snapshot.shopId === window.ACTIVE_SHOP_ID);
+  window.__CACHED_BILL_BALANCES = on && snapshot && snapshot.shopId === window.ACTIVE_SHOP_ID
+    ? snapshot.billBalances || null : null;
+  if(typeof invalidateCoreCalcState === 'function') invalidateCoreCalcState();
   let el = document.getElementById('offlineBanner');
   if(!on) {
     if(el) el.remove();
@@ -6149,8 +6205,15 @@ async function loadFromServer() {
 
 async function loadData() {
   setSyncUI('syncing');
+  if (window.KoshTotals) KoshTotals.forget();
   try {
     if (await loadFromServer()) {
+      // Bill balances include return offsets. Do not enable the books using
+      // payment-only fallback balances while this authoritative query is pending.
+      // Unlike the full background report refresh, this is one essential query.
+      if (window.KoshTotals && !(await KoshTotals.fetchBills())) {
+        throw new Error('Could not verify bill balances after loading the books.');
+      }
       normalizeDataState();
       invalidateCoreCalcState();
       reconcileDataConsistency();
@@ -6159,19 +6222,26 @@ async function loadData() {
       // with no connection; never written back, never merged.
       cacheSnapshot(window.ACTIVE_SHOP_ID, data.shopName);
 
-      // The same cash figures, worked out by the database from cash_ledger, put
-      // beside the ones this app just derived in the browser. Awaited rather
-      // than left running, so the first render after a load already knows
-      // whether the two agree - a warning that arrives one render late is a
-      // warning nobody connects to anything.
+      // The same figures, worked out by the database, are compared with the
+      // browser's calculations. This is background work: waiting for all seven
+      // server queries here held the login screen blank until the boot timeout.
       //
       // It never throws: an unavailable answer means the card shows what it
       // always showed. See data/server-totals.js.
       if (window.KoshTotals) {
-        KoshTotals.forget();
-        await KoshTotals.refreshFigures();
+        const totalsShopId = window.ACTIVE_SHOP_ID;
+        KoshTotals.refreshFigures().then(() => {
+          if (window.ACTIVE_SHOP_ID !== totalsShopId) return;
+          const activePage = document.querySelector('.page.active')?.id?.replace('page-', '');
+          if (activePage && typeof renderPageByName === 'function') {
+            renderPageByName(activePage);
+          }
+        }).catch(e => console.warn('Server figure refresh failed:', e));
       }
       setSyncUI('synced');
+      if(window.KoshApi?.pendingWrite?.(window.ACTIVE_SHOP_ID)) {
+        showActionResult('An earlier save is not confirmed. Recover its original request before entering another transaction.', 'unknown');
+      }
       return;
     }
 
@@ -6396,6 +6466,18 @@ function displayBillNo(no) {
   return raw;
 }
 
+function billNumberMatchesQuery(row, query) {
+  const normalize = value => String(value || '').trim().toUpperCase()
+    .replace(/[–—−]/g, '-').replace(/\s+/g, '')
+    .replace(/^INV-PUR-/, 'PUR-').replace(/^INV-SEL-/, 'INV-');
+  const q = normalize(query);
+  if(!q) return false;
+  const original = row?.type === 'return' && row.linkedTxId
+    ? (data.transactions || []).find(t => String(t.id) === String(row.linkedTxId)) : null;
+  return [row?.billId, row?.legacyBillId, original?.billId, original?.legacyBillId]
+    .some(value => value && normalize(value).includes(q));
+}
+
 function normalizePhone(phoneLike) {
   return String(phoneLike || '').replace(/[^\d]/g, '');
 }
@@ -6499,7 +6581,7 @@ async function undoInvestmentTx(txId) {
   await runEngineCommand({
     label: 'undoInvestmentTx',
     refresh: 'tx',
-    successToast: '↩️ Investment entry undone',
+    successToast: tx.capitalSource === 'loan' ? '↩️ Loan entry undone' : '↩️ Investment entry undone',
     // Reversed, not deleted. An investment that was entered and undone stays in
     // the books as both halves - the same rule every other document follows, and
     // the reason the drawer can still be explained afterwards.
@@ -6603,16 +6685,13 @@ function creditIsReversed(row) {
 function groupCustomerCredits(list) {
   const map = new Map();
   (list || []).forEach(c => {
-    // The direction is part of the key on purpose. A customer can both owe the
-    // shop for one bill and be owed a refund on another; adding those together
-    // would report a net figure that neither conversation with them is about.
-    // Two rows, each with its own heading, is what a person can act on.
-    const reversed = creditIsReversed(c);
-    const key = getCreditCustomerKey(c) + (reversed ? '|owed' : '');
+    // One party has one balance: receivables less payables. A return therefore
+    // settles the party's existing debt before a new cash movement is shown.
+    const key = getCreditCustomerKey(c);
     if(!map.has(key)) {
       map.set(key, {
         key,
-        reversed,
+        reversed: false,
         customerName: (c.customerName || 'Unknown Customer').trim() || 'Unknown Customer',
         customerPhone: normalizePhone(c.customerPhone || ''),
         total: 0,
@@ -6629,6 +6708,30 @@ function groupCustomerCredits(list) {
     g.count += 1;
     g.bills.push(c);
   });
+  for (const g of map.values()) {
+    const rows = [...(data.credits || []), ...(data.supplierCredits || [])]
+      .filter(c => !c.isLoan && creditSideOf(c) === 'customer' && getCreditCustomerKey(c) === g.key);
+    const receivable = rows.filter(c => String(c.direction) === 'receivable')
+      .reduce((s, c) => s + creditDueOf(c), 0);
+    const payable = rows.filter(c => String(c.direction) === 'payable')
+      .reduce((s, c) => s + creditDueOf(c), 0);
+    g.due = round2(receivable - payable);
+    // Keep original invoice value separate from return credits. The net value
+    // still drives progress and balance calculations, while the summary can
+    // state what was invoiced before returns.
+    const receivableTotal = rows.filter(c => String(c.direction) === 'receivable')
+      .reduce((s, c) => s + (Number(c.total) || 0), 0);
+    const payableTotal = rows.filter(c => String(c.direction) === 'payable')
+      .reduce((s, c) => s + (Number(c.total) || 0), 0);
+    g.total = round2(receivableTotal - payableTotal);
+    g.paid = round2(g.total - g.due);
+    const invoiceRows = rows.filter(c => c.sourceTable === 'sales');
+    g.hasInvoiceTotal = invoiceRows.length > 0;
+    g.invoiceTotal = round2(invoiceRows.reduce((s, c) => s + (Number(c.total) || 0), 0));
+    g.returnTotal = round2(rows.filter(c => c.sourceTable === 'returns')
+      .reduce((s, c) => s + (Number(c.total) || 0), 0));
+    g.reversed = g.due < -0.001;
+  }
   return [...map.values()].sort((a,b)=>{
     const dueDiff = b.due - a.due;
     if(Math.abs(dueDiff) > 0.001) return dueDiff;
@@ -6829,6 +6932,10 @@ async function runEngineCommand({
   forceSave = false // deliberate bulk delete (reset/date-wipe) bypasses the mass-delete guard
 } = {}) {
   if(!requireWriteAccess()) return false;
+  if(window.KoshApi?.pendingWrite?.(window.ACTIVE_SHOP_ID)) {
+    showActionResult('An earlier save is not confirmed. Recover its original request before entering another transaction.', 'unknown');
+    return false;
+  }
 
   // ONE WRITE AT A TIME.
   //
@@ -6873,9 +6980,14 @@ async function runEngineCommand({
   if (typeof server === 'function') {
     const startedAt = performance.now ? performance.now() : Date.now();
     window.__commandInFlight = true;
+    let confirmedSaved = false;
+    let savedResult;
+    let successHandled = false;
     try {
       const result = await server();
-      await loadFromServer();          // re-read, rather than guess what changed
+      savedResult = result;
+      confirmedSaved = true;
+      if(!(await loadFromServer())) throw new Error('Saved, but the updated books could not be loaded.');
       normalizeDataState();
       invalidateCoreCalcState();
       reconcileDataConsistency();
@@ -6895,7 +7007,9 @@ async function runEngineCommand({
       if(window.KoshTotals) {
         KoshTotals.forget();
         await KoshTotals.refreshFigures();
+        if(!KoshTotals.billsLoaded()) throw new Error('Saved, but updated bill balances could not be verified.');
       }
+      if(typeof cacheSnapshot === 'function') cacheSnapshot(window.ACTIVE_SHOP_ID, data.shopName);
       // Repaint everything, not just the page the caller nominated.
       //
       // Those `refresh` hints were tuned for local edits, where the caller knew
@@ -6913,17 +7027,40 @@ async function runEngineCommand({
         else renderPageByName(active);
         if(typeof stalePages !== 'undefined') stalePages.delete(active);
       }
-      if(successToast) toast(successToast);
+      successHandled = true;
       if(typeof onSuccess === 'function') onSuccess(result);
+      showActionResult(successToast || 'Your changes were saved.', 'success');
       const ms = (performance.now ? performance.now() : Date.now()) - startedAt;
       if(ms > 1500) console.warn(`[Perf] ${label || 'serverCommand'} took ${Math.round(ms)}ms`);
       return true;
     } catch(err) {
       console.error('Server command failed:', label, err);
+      if(confirmedSaved) {
+        // Never invite a second posting when only the subsequent read failed.
+        setReadOnlyMode(true, null);
+        if(typeof setSyncUI === 'function') setSyncUI('offline');
+        if(!successHandled && typeof onSuccess === 'function') {
+          successHandled = true;
+          try { onSuccess(savedResult); } catch(callbackError) { console.error(callbackError); }
+        }
+        showActionResult('Saved in the database. Could not refresh the books. Reconnect and reload; do not enter this transaction again.', 'warning');
+        return true;
+      }
+      if(err && err.code === 'WRITE_OUTCOME_UNKNOWN') {
+        setReadOnlyMode(true, null);
+        if(typeof setSyncUI === 'function') setSyncUI('offline');
+      }
       // KoshApi.translateError already turned the named database exceptions
       // (INSUFFICIENT_STOCK, OVERPAYMENT, PERIOD_CLOSED) into plain sentences,
       // so this shows the real reason rather than a generic failure.
-      toast(err && err.message ? err.message : '❌ Could not save. Please try again.');
+      const outcomeUnknown = err && err.code === 'WRITE_OUTCOME_UNKNOWN';
+      const reason = err && err.message ? err.message : 'Could not complete this action.';
+      const dependencyBlocked = err && ['HAS_RETURNS', 'HAS_PAYMENTS', 'HAS_ACTIVE_RETURN',
+        'HAS_RETURN_SETTLEMENT', 'ADJUSTMENT_STOCK_CONSUMED', 'RETURN_STOCK_SOLD', 'PURCHASE_PARTLY_SOLD'].includes(err.code);
+      showActionResult(outcomeUnknown ? reason : dependencyBlocked
+        ? `Action blocked. Resolve the linked entries first.\n\n${reason}`
+        : `Error while saving. Please try again.\n\n${reason}`,
+        outcomeUnknown ? 'unknown' : 'error');
       if(typeof onRollback === 'function') onRollback(err);
       return false;
     } finally {
@@ -7430,7 +7567,7 @@ async function saveLoanPayment() {
         throw new Error('This loan has no lender on record, so a repayment cannot be attached to anyone.');
       }
       return KoshWrite.recordPayment({
-        date, party, direction: 'out', amount,
+        date, party, direction: 'out', side: 'loan', amount,
         note: note || `Loan repayment - ${tx.loanName || 'lender'}`
       });
     },
@@ -8297,10 +8434,13 @@ function txStockDelta(tx) {
   if(tx.type === 'return') return tx.returnType === 'purchase-return' ? -qty : qty;
   return 0;
 }
+function roundQuantity(value) {
+  return Math.round((Number(value) || 0) * 1000) / 1000;
+}
 function getReturnedQtyForLinkedTx(linkedTxId, returnType, excludeTxId=null) {
   const linkKey = String(linkedTxId);
   const ignoreKey = excludeTxId !== null && excludeTxId !== undefined ? String(excludeTxId) : null;
-  return round2(data.transactions.reduce((sum, tx) => {
+  return roundQuantity(data.transactions.reduce((sum, tx) => {
     if(tx.type !== 'return') return sum;
     if(tx.returnType !== returnType) return sum;
     if(String(tx.linkedTxId) !== linkKey) return sum;
@@ -8320,9 +8460,9 @@ function validateLinkedReturnQty({ linkedTxId, returnType, productId, qty, exclu
     return { ok: false, message: 'This return is linked to a different product. Please select the correct original entry.' };
   }
   const alreadyReturned = getReturnedQtyForLinkedTx(linkedTxId, returnType, excludeTxId);
-  const originalQty = round2(Number(original.qty) || 0);
-  const remaining = round2(originalQty - alreadyReturned);
-  if(round2(qty) > remaining + 0.0001) {
+  const originalQty = roundQuantity(original.qty);
+  const remaining = roundQuantity(originalQty - alreadyReturned);
+  if(roundQuantity(qty) > remaining + 0.0001) {
     const p = getProd(productId);
     const unit = p?.unit || 'units';
     return {
@@ -8345,11 +8485,11 @@ function getNetTxView(tx) {
   const returnType = tx.type === 'sale' ? 'sale-return' : 'purchase-return';
   const linkedReturns = getLinkedReturnRows(tx.id, returnType);
   if(!linkedReturns.length) return tx;
-  const returnedQty = round2(linkedReturns.reduce((s, r) => s + (Number(r.qty) || 0), 0));
+  const returnedQty = roundQuantity(linkedReturns.reduce((s, r) => s + (Number(r.qty) || 0), 0));
   const returnedTotal = round2(linkedReturns.reduce((s, r) => s + (Number(r.total) || 0), 0));
-  const baseQty = round2(Number(tx.qty) || 0);
+  const baseQty = roundQuantity(tx.qty);
   const baseTotal = round2(Number(tx.total) || 0);
-  const netQty = round2(Math.max(0, baseQty - returnedQty));
+  const netQty = roundQuantity(Math.max(0, baseQty - returnedQty));
   const netTotal = round2(Math.max(0, baseTotal - returnedTotal));
   return {
     ...tx,
@@ -8441,7 +8581,8 @@ function __reconcileDataConsistencyImpl() {
     const isPurchase = t.type === 'purchase';
     const originalStoredTotal = round2(Number(t.total) || 0);
     const originalCashPaid = t.cashPaid === undefined ? originalStoredTotal : round2(Number(t.cashPaid) || 0);
-    t.price = Number(rawPrice.toFixed(6));
+    t.price = t.type === 'return' && t.qty > 0 && t.total !== undefined
+      ? originalStoredTotal / t.qty : Number(rawPrice.toFixed(6));
     t.cost = round2(Number(t.cost) || 0);
     const purchaseStoredTotal = round2(Number(t.netAmount) || Number(t.total) || 0);
     const rawTotal = isPurchase ? purchaseStoredTotal : round2(Number(t.total) || 0);
@@ -8543,6 +8684,63 @@ function __reconcileDataConsistencyImpl() {
 
   const txIdSet = new Set(data.transactions.map(t => String(t.id)));
 
+  // Index the loaded ledger once. Re-scanning all transactions for every bill
+  // made startup work grow with credits × transactions. Returns are indexed
+  // separately so net purchase rows below do not each rescan the ledger too.
+  const transactionsByTypeAndBill = new Map();
+  const transactionsByIdAndType = new Map();
+  const returnTotalsByLinkedTx = new Map();
+  const addToBillIndex = (type, billId, tx) => {
+    if(!billId) return;
+    let byBill = transactionsByTypeAndBill.get(type);
+    if(!byBill) transactionsByTypeAndBill.set(type, byBill = new Map());
+    const key = String(billId);
+    let rows = byBill.get(key);
+    if(!rows) byBill.set(key, rows = []);
+    rows.push(tx);
+  };
+  data.transactions.forEach(tx => {
+    const id = String(tx.id);
+    let byType = transactionsByIdAndType.get(id);
+    if(!byType) transactionsByIdAndType.set(id, byType = new Map());
+    if(!byType.has(tx.type)) byType.set(tx.type, tx);
+    if(tx.type === 'sale' || tx.type === 'purchase') {
+      addToBillIndex(tx.type, tx.billId, tx);
+    } else if(tx.type === 'return' && tx.linkedTxId) {
+      const returnType = tx.returnType === 'purchase-return' ? 'purchase-return' : 'sale-return';
+      const key = `${returnType}\u0000${String(tx.linkedTxId)}`;
+      let totals = returnTotalsByLinkedTx.get(key);
+      if(!totals) returnTotalsByLinkedTx.set(key, totals = { count: 0, qty: 0, total: 0 });
+      totals.count++;
+      totals.qty += Number(tx.qty) || 0;
+      totals.total += Number(tx.total) || 0;
+    }
+  });
+  const netTxViewForReconcile = tx => {
+    if(!tx || (tx.type !== 'sale' && tx.type !== 'purchase')) return tx;
+    const returnType = tx.type === 'sale' ? 'sale-return' : 'purchase-return';
+    const totals = returnTotalsByLinkedTx.get(`${returnType}\u0000${String(tx.id)}`);
+    if(!totals) return tx;
+    const returnedQty = round2(totals.qty);
+    const returnedTotal = round2(totals.total);
+    const baseQty = round2(Number(tx.qty) || 0);
+    const baseTotal = round2(Number(tx.total) || 0);
+    return {
+      ...tx,
+      qty: round2(Math.max(0, baseQty - returnedQty)),
+      total: round2(Math.max(0, baseTotal - returnedTotal)),
+      _netView: true,
+      _returnedQty: returnedQty,
+      _returnedTotal: returnedTotal,
+      _baseQty: baseQty,
+      _baseTotal: baseTotal
+    };
+  };
+  const rowsForBill = (type, billId) =>
+    transactionsByTypeAndBill.get(type)?.get(String(billId)) || [];
+  const txByIdAndType = (id, type) =>
+    transactionsByIdAndType.get(String(id))?.get(type) || null;
+
   // A BILL'S TOTAL IS WHAT THE PARTY WAS CHARGED.
   //
   // The lines add up to the figure BEFORE any discount given on the whole bill,
@@ -8585,8 +8783,7 @@ function __reconcileDataConsistencyImpl() {
   data.credits = data.credits.map(c => {
     const credit = { ...c };
     if(credit.billId) {
-      const billSales = data.transactions
-        .filter(t => t.type === 'sale' && String(t.billId || '') === String(credit.billId))
+      const billSales = rowsForBill('sale', credit.billId)
         .filter(t => (Number(t.qty) || 0) > 0.0001);
       if(billSales.length) {
         credit.txId = billSales[0].id;
@@ -8613,7 +8810,7 @@ function __reconcileDataConsistencyImpl() {
         credit.total = round2(Number(credit.total) || 0);
       }
     } else {
-      const linkedSale = data.transactions.find(t => String(t.id) === String(credit.txId) && t.type === 'sale');
+      const linkedSale = txByIdAndType(credit.txId, 'sale');
       if(linkedSale) {
         // Same rule as the bill branch above: the sale's own value, not the
         // value left after a return. The return is its own document.
@@ -8687,9 +8884,8 @@ function __reconcileDataConsistencyImpl() {
   data.supplierCredits = (data.supplierCredits || []).map(sc => {
     const supplierCredit = { ...sc };
     if(supplierCredit.billId) {
-      const billPurchases = data.transactions
-        .filter(t => t.type === 'purchase' && String(t.billId || '') === String(supplierCredit.billId))
-        .map(getNetTxView)
+      // Keep the original invoice intact. Returns have their own credit notes.
+      const billPurchases = rowsForBill('purchase', supplierCredit.billId)
         .filter(t => t.qty > 0.0001);
       if(billPurchases.length) {
         supplierCredit.txId = billPurchases[0].id;
@@ -8726,9 +8922,9 @@ function __reconcileDataConsistencyImpl() {
         supplierCredit.total = round2(Number(supplierCredit.total) || 0);
       }
     } else {
-      const linkedPurchase = data.transactions.find(t => String(t.id) === String(supplierCredit.txId) && t.type === 'purchase');
+      const linkedPurchase = txByIdAndType(supplierCredit.txId, 'purchase');
       if(linkedPurchase) {
-        const netPurchase = getNetTxView(linkedPurchase);
+        const netPurchase = linkedPurchase;
         supplierCredit.txId = linkedPurchase.id;
         supplierCredit.total = billTotalAfterDiscount([netPurchase.docBillDiscount !== undefined
           ? netPurchase : { ...netPurchase, docBillDiscount: linkedPurchase.docBillDiscount }]);
@@ -8830,12 +9026,12 @@ async function deleteTx(txId) {
   // Check for linked return transactions
   const linkedReturns = data.transactions.filter(t => t.type === 'return' && String(t.linkedTxId || '') === idKey);
   const returnWarning = linkedReturns.length > 0
-    ? `\n⚠️ This ${typeStr.toLowerCase()} has ${linkedReturns.length} linked return(s) — they will also be deleted.\nTo keep the return, cancel and delete it separately first.`
+    ? `\n⚠️ This ${typeStr.toLowerCase()} has ${linkedReturns.length} linked return(s). Cancel those returns before cancelling the original bill.`
     : '';
 
   if(!(await appConfirm(
-    `❌ Delete this ${typeStr}?`,
-    `${tx.qty} ${p?.unit||''} of ${p?.name||'?'} @ ${fmt(tx.price)}/unit\n\n${stockNote}\nAny linked credit records will also be removed.${returnWarning}`,
+    `❌ Remove this ${typeStr} line?`,
+    `${tx.qty} ${p?.unit||''} of ${p?.name||'?'} @ ${fmt(tx.price)}/unit\n\nOnly this line will be removed. Other bill lines remain; stock, cash and due will be adjusted. If this is the last line, the bill will be cancelled.${returnWarning}`,
     { okText: 'Delete' }
   ))) return;
   const deleteAuditDetails = auditTxContext(tx, {
@@ -8844,7 +9040,7 @@ async function deleteTx(txId) {
   await runEngineCommand({
     label: 'deleteTx',
     refresh: 'tx',
-    successToast: `✅ ${typeStr} cancelled and removed from balance`,
+    successToast: `✅ Selected ${typeStr.toLowerCase()} line removed; bill balances updated`,
     server: () => KoshWrite.deleteTransaction(tx),
   });
 }
@@ -8970,13 +9166,13 @@ function editTx(txId) {
   refreshEditUnitSelector(tx);
   const editUnit = getEditLineUnit();
   __editLineFactor = editUnit.factor;
-  const baseQty = round2(Number(tx.qty) || 0);
+  const baseQty = tx.type === 'return' ? roundQuantity(tx.qty) : round2(Number(tx.qty) || 0);
   const storedEntryQty = Number(tx.entryQty);
   // Prefer the stored entry qty when it still agrees with the base qty (a variable
   // 98-METER coil stays "1 COIL"); otherwise derive it from the factor.
   const shownQty = (storedEntryQty > 0 && Math.abs(round2(storedEntryQty * editUnit.factor) - baseQty) <= 0.01)
     ? storedEntryQty
-    : (editUnit.factor > 0 ? round2(baseQty / editUnit.factor) : baseQty);
+    : (editUnit.factor > 0 ? (tx.type === 'return' ? roundQuantity(baseQty / editUnit.factor) : round2(baseQty / editUnit.factor)) : baseQty);
   document.getElementById('etxQty').value = shownQty;
   // Rate per the SELECTED unit, derived from the exact stored total — never
   // base-rate × factor, which magnifies the rate's rounding (109 × 29.36 = 3200.24).
@@ -9097,8 +9293,8 @@ async function saveEditTx() {
   // stock checks, linked-return validation, FIFO cost — works in BASE units.
   const editLineUnit = getEditLineUnit();
   const entryFactor = Number(editLineUnit.factor) > 0 ? Number(editLineUnit.factor) : 1;
-  const cleanEntryQty = round2(qty);
-  const cleanQty = round2(cleanEntryQty * entryFactor);
+  const cleanEntryQty = tx.type === 'return' ? roundQuantity(qty) : round2(qty);
+  const cleanQty = tx.type === 'return' ? roundQuantity(cleanEntryQty * entryFactor) : round2(cleanEntryQty * entryFactor);
   const editAmount = round2(price);
   const isEditingPurchase = tx.type === 'purchase';
   const purchaseEditUsesTotal = isEditingPurchase && editPurchasePriceMode === 'total';
@@ -9113,9 +9309,10 @@ async function saveEditTx() {
     && round2(__editLineTotal / cleanEntryQty) === editAmount
       ? round2(__editLineTotal)
       : 0;
-  const editLineTotal = purchaseEditUsesTotal
-    ? editAmount
-    : (preservedTotal > 0 ? preservedTotal : round2(cleanEntryQty * (Number(price) || 0)));
+  const editLineTotal = tx.type === 'return'
+    ? getLinkedReturnExactTotal(data.transactions.find(t => String(t.id) === String(tx.linkedTxId)), tx.returnType, cleanQty, tx.id)
+    : (purchaseEditUsesTotal ? editAmount
+      : (preservedTotal > 0 ? preservedTotal : round2(cleanEntryQty * (Number(price) || 0))));
   // Stored per-BASE-unit price is DERIVED from that total and kept at 6dp, so
   // |total − qty × price| stays inside the reconciliation validator's 0.01.
   const cleanPrice = cleanQty > 0
@@ -9259,6 +9456,7 @@ async function saveEditTx() {
         unit: editLineUnit.name || (getProd(productId) || {}).unit,
         qtyEntered: cleanEntryQty,
         qtyBase: cleanQty,
+        lineTotal: editedTotal,
         // Per BASE unit and GROSS of the line discount - the shape the posting
         // functions store, so line total = qty x price - discount still holds.
         unitPrice: cleanPrice,
@@ -9302,16 +9500,77 @@ function cancelEditTx() {
 }
 function sameDay(iso,str) { return dateToYMDLocal(iso)===str; }
 let __toastTimer = null;
+async function recoverPendingRequest() {
+  if(!isWriteAllowed() || window.__commandInFlight) return;
+  const shop = window.ACTIVE_SHOP_ID;
+  const button = document.getElementById('actionResultRecover');
+  window.__commandInFlight = true;
+  button.disabled = true;
+  button.textContent = 'Checking database…';
+  try {
+    await KoshApi.recoverPending(shop);
+    setReadOnlyMode(true, null);
+    showActionResult('The original action is confirmed completed. Close this message to reload the verified books.', 'success');
+    document.getElementById('actionResultDialog').dataset.reloadOnClose = 'true';
+  } catch(err) {
+    showActionResult(err.message || 'The result is still not confirmed. Reconnect before recovering again.', 'unknown');
+  } finally {
+    window.__commandInFlight = false;
+    button.disabled = false;
+    button.textContent = 'Recover saved request';
+  }
+}
+function showActionResult(message, kind = 'info') {
+  let dialog = document.getElementById('actionResultDialog');
+  if(!dialog) {
+    const style = document.createElement('style');
+    style.textContent = `
+      #actionResultDialog { position:fixed; inset:0; margin:auto; box-sizing:border-box; width:min(400px,calc(100vw - 32px)); max-height:85vh; overflow:auto; border:1px solid #ddd; border-top:6px solid var(--result-color); border-radius:12px; padding:28px; background:#fff; color:#202020; box-shadow:0 18px 60px #0005; text-align:center; }
+      #actionResultDialog::backdrop { background:#0007; }
+      #actionResultDialog h2 { margin:0 0 16px; font-size:24px; color:var(--result-color); }
+      #actionResultDialog p { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.6; margin:0 0 24px; }
+      #actionResultDialog button { min-height:44px; min-width:120px; border:0; border-radius:6px; background:var(--result-color); color:#fff; font:inherit; font-weight:700; cursor:pointer; }
+      #actionResultDialog button:focus-visible { outline:3px solid #202020; outline-offset:4px; }
+    `;
+    document.head.appendChild(style);
+    dialog = document.createElement('dialog');
+    dialog.id = 'actionResultDialog';
+    dialog.setAttribute('aria-labelledby', 'actionResultTitle');
+    dialog.setAttribute('aria-describedby', 'actionResultMessage');
+    const title = document.createElement('h2'); title.id = 'actionResultTitle';
+    const body = document.createElement('p'); body.id = 'actionResultMessage';
+    const ok = document.createElement('button'); ok.type = 'button'; ok.textContent = trPhrase('OK');
+    ok.addEventListener('click', () => dialog.close());
+    const recover = document.createElement('button'); recover.type = 'button'; recover.id = 'actionResultRecover';
+    recover.textContent = 'Recover saved request'; recover.style.margin = '0 8px 12px';
+    recover.addEventListener('click', recoverPendingRequest);
+    dialog.addEventListener('close', () => { if(dialog.dataset.reloadOnClose === 'true') location.reload(); });
+    dialog.append(title, body, recover, ok);
+    document.body.appendChild(dialog);
+  }
+  const variants = {
+    success: ['Saved successfully', '#237347'],
+    error: ['Action could not be completed', '#b42318'],
+    warning: ['Saved — refresh needed', '#8a5700'],
+    unknown: ['Save status not confirmed', '#8a5700'],
+    info: ['Notice', '#245b85']
+  };
+  const [title, color] = variants[kind] || variants.info;
+  dialog.style.setProperty('--result-color', color);
+  dialog.dataset.kind = kind;
+  document.getElementById('actionResultTitle').textContent = trPhrase(title);
+  document.getElementById('actionResultMessage').textContent = trPhrase(message);
+  document.getElementById('actionResultRecover').hidden = !(kind === 'unknown' && window.KoshApi?.pendingWrite?.(window.ACTIVE_SHOP_ID));
+  if(!dialog.open) dialog.showModal();
+  dialog.querySelector('button:not([hidden])').focus();
+}
+
 function toast(msg,ms) {
-  const e=document.getElementById('toast');
-  if(!e) return;
-  const text = trPhrase(msg);
-  e.textContent = text;
-  // Severity-aware duration: errors/warnings linger so they can be read.
-  if(ms == null) ms = /❌|⚠️/.test(text) ? 5000 : 3500;
-  e.classList.add('show');
-  if(__toastTimer) clearTimeout(__toastTimer); // don't let an earlier toast cut this one short
-  __toastTimer = setTimeout(()=>e.classList.remove('show'),ms);
+  // Legacy callers retain their API, but messages now require acknowledgement.
+  // Only runEngineCommand can label a message as database-confirmed success.
+  if(__toastTimer) clearTimeout(__toastTimer);
+  document.getElementById('toast')?.classList.remove('show');
+  showActionResult(msg, /❌/.test(String(msg)) ? 'error' : 'info');
 }
 // A reveal button on every password box in the app.
 //
@@ -9478,9 +9737,17 @@ async function submitUnlock() {
   }
 }
 
-async function lockLogoutInstead() {
+async function lockLogoutInstead(event) {
+  // Removing the full-screen lock during this click must not let the same
+  // pointer event fall through to the page underneath. Otherwise a click at
+  // the lock button's position can activate the login controls after logout.
+  event?.preventDefault();
+  event?.stopPropagation();
+  const wasLocked = __screenLocked;
   unlockScreen();          // so the confirm dialog is visible and clickable
   await handleLogout();
+  // Cancelling logout must not turn an idle lock into an unlocked session.
+  if (wasLocked && isLoggedIn && !__screenLocked) lockScreenNow();
 }
 
 // One timer for the whole app rather than one per event: it wakes every 15
@@ -10552,7 +10819,9 @@ function getReturnDiscountFactor(linkedTx) {
   const netBill = round2(Math.max(0,
     billLines.reduce((s, t) => s + (Number(t.total) || 0), 0) - headerDiscount));
   if(grossBill <= 0) return 1;
-  return clamp(round2(netBill / grossBill), 0, 1);
+  // This is a ratio, not a currency amount. Rounding it to two decimal places
+  // turns a 2.5% bill discount into 2% and makes every partial return drift.
+  return clamp(netBill / grossBill, 0, 1);
 }
 
 // THE BILL-LEVEL SHARE OF THE DISCOUNT, AND ONLY THAT.
@@ -10576,7 +10845,9 @@ function getBillDiscountFactor(linkedTx) {
   // Once per bill: every row carries the same header figure.
   const discount = round2(Number(rows[0].docBillDiscount) || 0);
   if(lineSum <= 0 || discount <= 0) return 1;
-  return clamp(round2(Math.max(0, lineSum - discount) / lineSum), 0, 1);
+  // Keep the ratio at full precision. `round2` is for money; using it here
+  // rounded discount percentages to whole percentage points.
+  return clamp(Math.max(0, lineSum - discount) / lineSum, 0, 1);
 }
 
 function getLinkedReturnBaseUnitPrice(linkedTx) {
@@ -10625,29 +10896,56 @@ function computeReturnSettlement(returnType, linkedBaseTx, total) {
   const out = { due: 0, adjusted: 0, cash: amount };
   if(!linkedBaseTx || (returnType !== 'sale-return' && returnType !== 'purchase-return')) return out;
 
-  const bag = returnType === 'sale-return' ? (data.credits || []) : (data.supplierCredits || []);
-  // Three ways the bill can be found, because a credit may be filed against the
-  // line, the whole bill, or a list of lines.
-  let bill = bag.find(c => String(c.txId) === String(linkedBaseTx.id));
-  if(!bill && linkedBaseTx.billId) {
-    bill = bag.find(c => String(c.billId || '') === String(linkedBaseTx.billId));
-  }
-  if(!bill) {
-    bill = bag.find(c => Array.isArray(c.txIds) && c.txIds.some(id => String(id) === String(linkedBaseTx.id)));
-  }
-  if(bill) {
-    out.due = round2(Math.max(0, returnType === 'sale-return'
-      ? getCreditDue(bill) : getSupplierDue(bill)));
-  }
+  // A return settles the party, not merely the bill selected in the form.
+  // Include both directions because an earlier return may already be a credit
+  // against the same customer's or supplier's outstanding balance.
+  const side = returnType === 'sale-return' ? 'customer' : 'supplier';
+  const rows = [...(data.credits || []), ...(data.supplierCredits || [])]
+    .filter(row => !row.isLoan && creditSideOf(row) === side);
+  const name = returnType === 'sale-return' ? linkedBaseTx.customer : linkedBaseTx.supplier;
+  const phone = returnType === 'sale-return' ? linkedBaseTx.customerPhone : linkedBaseTx.supplierPhone;
+  const sameParty = rows.filter(row => {
+    if (linkedBaseTx.partyId && row.partyId) {
+      return String(row.partyId) === String(linkedBaseTx.partyId);
+    }
+    const rowName = returnType === 'sale-return' ? row.customerName : row.supplierName;
+    const rowPhone = returnType === 'sale-return' ? row.customerPhone : row.supplierPhone;
+    return normalizePhone(rowPhone || '') === normalizePhone(phone || '')
+      && String(rowName || '').trim().toLowerCase() === String(name || '').trim().toLowerCase();
+  });
+  const receivable = sameParty.filter(row => String(row.direction) === 'receivable')
+    .reduce((sum, row) => sum + creditDueOf(row), 0);
+  const payable = sameParty.filter(row => String(row.direction) === 'payable')
+    .reduce((sum, row) => sum + creditDueOf(row), 0);
+  out.due = round2(Math.max(0, returnType === 'sale-return'
+    ? receivable - payable : payable - receivable));
   out.adjusted = round2(Math.min(amount, out.due));
   out.cash = round2(Math.max(0, amount - out.due));
   return out;
 }
 
+function getLinkedReturnEligibleTotal(linkedTx) {
+  const rows = linkedTx.billId
+    ? (data.transactions || []).filter(t => t.type === linkedTx.type && String(t.billId || '') === String(linkedTx.billId))
+    : [linkedTx];
+  if(rows.every(t => Number(t.docLineNo) > 0)) rows.sort((a,b) => Number(a.docLineNo) - Number(b.docLineNo));
+  const sumP = rows.reduce((sum,t) => sum + Math.round((Number(t.total) || 0) * 100), 0);
+  const lineP = Math.round((Number(linkedTx.total) || 0) * 100);
+  const discountP = Math.round((Number(rows[0]?.docBillDiscount) || 0) * 100);
+  if(sumP <= 0 || discountP <= 0) return lineP / 100;
+  let previousP = 0;
+  for(const row of rows) {
+    if(String(row.id) === String(linkedTx.id)) break;
+    previousP += Math.round((Number(row.total) || 0) * 100);
+  }
+  const allocatedP = Math.round(discountP * (previousP + lineP) / sumP)
+    - Math.round(discountP * previousP / sumP);
+  return Math.max(0, lineP - allocatedP) / 100;
+}
 function getLinkedReturnExactTotal(linkedTx, returnType, returnQty, excludeTxId=null) {
   if(!linkedTx || (returnType !== 'sale-return' && returnType !== 'purchase-return')) return 0;
-  const qty = round2(Math.max(0, Number(returnQty) || 0));
-  const linkedQty = round2(Math.max(0, Number(linkedTx.qty) || 0));
+  const qty = roundQuantity(Math.max(0, Number(returnQty) || 0));
+  const linkedQty = roundQuantity(Math.max(0, Number(linkedTx.qty) || 0));
   if(qty <= 0 || linkedQty <= 0) return 0;
   // WHAT THE PARTY ACTUALLY PAID FOR THIS LINE, NOT WHAT IT WAS LISTED AT.
   //
@@ -10655,22 +10953,22 @@ function getLinkedReturnExactTotal(linkedTx, returnType, returnQty, excludeTxId=
   // bill. Refunding against that hands back more than was ever received: the
   // preview said "2 PCS x 350 = 1,000", its own two figures disagreeing,
   // because the rate had the discount taken off and the total had not.
-  const billFactor = getBillDiscountFactor(linkedTx);
-  const linkedTotal = round2((returnType === 'purchase-return'
-    ? round2(Number(linkedTx.netAmount) || Number(linkedTx.total) || 0)
-    : round2(Number(linkedTx.total) || 0)) * billFactor);
+  const linkedTotal = getLinkedReturnEligibleTotal(linkedTx);
   if(linkedTotal <= 0) return 0;
   const ignoreKey = excludeTxId !== null && excludeTxId !== undefined ? String(excludeTxId) : null;
   const previousReturns = getLinkedReturnRows(linkedTx.id, returnType)
     .filter(r => !ignoreKey || String(r.id) !== ignoreKey);
-  const returnedQty = round2(previousReturns.reduce((s, r) => s + (Number(r.qty) || 0), 0));
+  const returnedQty = roundQuantity(previousReturns.reduce((s, r) => s + (Number(r.qty) || 0), 0));
   const returnedTotal = round2(previousReturns.reduce((s, r) => s + (Number(r.total) || 0), 0));
-  const remainingQty = round2(Math.max(0, linkedQty - returnedQty));
+  const remainingQty = roundQuantity(Math.max(0, linkedQty - returnedQty));
   const remainingTotal = round2(Math.max(0, linkedTotal - returnedTotal));
   if(remainingQty <= 0) return 0;
   if(qty >= remainingQty - 0.0001) return remainingTotal;
-  const cappedQty = Math.min(qty, linkedQty);
-  return round2((linkedTotal * cappedQty) / linkedQty);
+  const cappedQty = Math.min(qty, remainingQty);
+  // Allocate cumulative value, then subtract what earlier returns actually
+  // received. This matches the server calculation and makes a split return
+  // land on the same cent total as returning the quantity at once.
+  return round2(round2(linkedTotal * (returnedQty + cappedQty) / linkedQty) - returnedTotal);
 }
 
 function syncLinkedReturnPrice() {
@@ -11431,7 +11729,8 @@ function updatePreview() {
   if((entryType === 'sale-return' || entryType === 'purchase-return') && document.getElementById('linkedTxId')?.value) {
     price = syncLinkedReturnPrice() || price;
   }
-  const baseQty = round2(qty * factor);
+  const baseQty = (entryType === 'sale-return' || entryType === 'purchase-return')
+    ? roundQuantity(qty * factor) : round2(qty * factor);
   let cost = 0; // per BASE unit — used for profit math below
   let costTotal = 0; // exact FIFO total cost for selected qty
   if(entryType==='sale' && p){
@@ -11644,7 +11943,7 @@ function searchLinkedTx() {
              (displayDateTime(t.date) || '').toLowerCase().includes(q) ||
              party.toLowerCase().includes(q) ||
              String(t.id).includes(q) ||
-             String(t.billId||'').toLowerCase().includes(q) ||
+             billNumberMatchesQuery(t, q) ||
              // The old app's number for the same document, restored by
              // 60_old_bill_numbers_restored.sql. A receipt printed before the
              // move says INV-1200000133 and nothing else on this screen does.
@@ -11741,7 +12040,8 @@ async function submitEntry() {
   // 4b — for a multi-unit PURCHASE, convert the chosen unit to the base (stock)
   // unit. Money stays exact (entryQty × price); per-base price is derived. Sale,
   // returns, capital, and factor-1 purchases are byte-identical to before.
-  const __entryQty = round2(qty);
+  const isReturnType = entryType==='sale-return'||entryType==='purchase-return';
+  const __entryQty = isReturnType ? roundQuantity(qty) : round2(qty);
   const __r = (!isCapitalType && typeof resolveEntryLineUnit === 'function')
     ? resolveEntryLineUnit(productId) : { entryUnit: '', factor: 1, baseUnit: '', setsBase: false };
   const __conv = { unit: __r.entryUnit, factor: __r.factor };
@@ -11750,14 +12050,13 @@ async function submitEntry() {
   // reports; net/landed drive valuation & profit. Empty → legacy behavior.
   const __costing = (!isCapitalType && entryType === 'purchase' && typeof readPurchaseCostingFields === 'function')
     ? readPurchaseCostingFields(__factor) : {};
-  const __baseQty = round2(__entryQty * __factor);
+  const __baseQty = isReturnType ? roundQuantity(__entryQty * __factor) : round2(__entryQty * __factor);
   // Purchase 'total' mode: the field IS the line's TOTAL cost; 'unit' mode / sale: unit price × qty.
   const __lineTotal = (entryType === 'purchase' && entryPriceMode === 'total')
     ? round2(price) : round2(__entryQty * round2(price));
   const __isConv = !isCapitalType && (entryType === 'purchase' || __factor !== 1);
-  const cleanQty = __isConv ? __baseQty : round2(qty);
+  const cleanQty = __isConv ? __baseQty : (isReturnType ? roundQuantity(qty) : round2(qty));
   const cleanPrice = (__isConv && __baseQty > 0) ? Number((__lineTotal / __baseQty).toFixed(6)) : round2(price);
-  const isReturnType = entryType==='sale-return'||entryType==='purchase-return';
   if(isCapitalType){
     if(entryType === 'capital-out') {
       toast('ℹ️ Taking out investment is not available in this version.');
@@ -12371,7 +12670,7 @@ function buildPeriodMatcher(periodType, periodDate) {
     const [rawStart, rawEnd] = String(periodDate || '').split('|');
     let startYmd = normalizePeriodDate(rawStart || todayStr());
     let endYmd = normalizePeriodDate(rawEnd || startYmd);
-    if(startYmd > endYmd) { const tmp = startYmd; startYmd = endYmd; endYmd = tmp; }
+    if(startYmd > endYmd) [startYmd, endYmd] = [endYmd, startYmd];
     return isoDate => {
       const ymd = dateToYMDLocal(isoDate);
       return ymd >= startYmd && ymd <= endYmd;
@@ -12388,10 +12687,8 @@ function buildPeriodMatcher(periodType, periodDate) {
   if(safeType === 'weekly') {
     const start = new Date(base);
     start.setDate(start.getDate() - start.getDay()); // snap to Sunday
-    const end = new Date(start);
-    end.setDate(end.getDate() + 6); // Saturday
     const startYmd = dateToYMDLocal(start);
-    const endYmd = dateToYMDLocal(end);
+    const endYmd = safeDate; // Same week-to-date cutoff as database reports.
     return isoDate => {
       const ymd = dateToYMDLocal(isoDate);
       return ymd >= startYmd && ymd <= endYmd;
@@ -12406,7 +12703,8 @@ function buildPeriodMatcher(periodType, periodDate) {
   }
   return isoDate => {
     const d = new Date(isoDate);
-    return d.getMonth() === base.getMonth() && d.getFullYear() === base.getFullYear();
+    return d.getMonth() === base.getMonth() && d.getFullYear() === base.getFullYear()
+      && dateToYMDLocal(isoDate) <= safeDate;
   };
 }
 
@@ -12622,11 +12920,15 @@ function invalidateCoreCalcState() {
 // the local sum answers for it.
 function getCreditDue(credit) {
   const key = `cd|${window.__dataRevision || 0}|${String(credit?.id || '')}`;
-  if(__currentDueCache.has(key)) return __currentDueCache.get(key);
+  if(window.__READ_ONLY && window.__CACHED_BILL_BALANCES &&
+     Object.prototype.hasOwnProperty.call(window.__CACHED_BILL_BALANCES, String(credit?.id))) {
+    return Math.max(0, round2(window.__CACHED_BILL_BALANCES[String(credit.id)]));
+  }
   if(window.KoshTotals && KoshTotals.billsLoaded()) {
     const served = KoshTotals.billBalance(credit?.id);
     if(served !== undefined) return memoCurrentDue(key, Math.max(0, round2(served)));
   }
+  if(__currentDueCache.has(key)) return __currentDueCache.get(key);
   const core = getCoreCalcState(data);
   const extraPaid = Number(core.customerPaidByCredit[String(credit.id)] || 0);
   // Net in integer paisa: independently-rounded taka components can leave a
@@ -12650,11 +12952,15 @@ function getCreditTotalPaid(credit) {
 // What the shop still owes on one supplier bill. Same rule as getCreditDue.
 function getSupplierDue(sc) {
   const key = `sd|${window.__dataRevision || 0}|${String(sc?.id || '')}`;
-  if(__currentDueCache.has(key)) return __currentDueCache.get(key);
+  if(window.__READ_ONLY && window.__CACHED_BILL_BALANCES &&
+     Object.prototype.hasOwnProperty.call(window.__CACHED_BILL_BALANCES, String(sc?.id))) {
+    return Math.max(0, round2(window.__CACHED_BILL_BALANCES[String(sc.id)]));
+  }
   if(window.KoshTotals && KoshTotals.billsLoaded()) {
     const served = KoshTotals.billBalance(sc?.id);
     if(served !== undefined) return memoCurrentDue(key, Math.max(0, round2(served)));
   }
+  if(__currentDueCache.has(key)) return __currentDueCache.get(key);
   const core = getCoreCalcState(data);
   const extraPaid = Number(core.supplierPaidByCredit[String(sc.id)] || 0);
   const dueP = toPaisa(sc.total) - toPaisa(sc.paid) - toPaisa(extraPaid);
@@ -12706,6 +13012,13 @@ function getAsOfDueState(cutoffYmd) {
 }
 function getCreditDueAsOf(credit, cutoffYmd) {
   if(!credit || !isOnOrBeforeYmd(credit.date, cutoffYmd)) return 0;
+  // For the current day, the server's bill view includes payment allocations
+  // and return offsets. The browser-only replay cannot represent a return that
+  // settled an outstanding bill without creating a payment row.
+  if (serverBalancesApplyToCutoff(cutoffYmd)) {
+    const served = KoshTotals.billBalance(credit.id);
+    if (served !== undefined) return Math.max(0, round2(served));
+  }
   const creditId = String(credit.id);
   // Sum and net in integer paisa so an "as of" settled due is exactly 0.
   const asOf = getAsOfDueState(cutoffYmd);
@@ -12714,15 +13027,41 @@ function getCreditDueAsOf(credit, cutoffYmd) {
 }
 function getSupplierDueAsOf(sc, cutoffYmd) {
   if(!sc || !isOnOrBeforeYmd(sc.date, cutoffYmd)) return 0;
+  if (serverBalancesApplyToCutoff(cutoffYmd)) {
+    const served = KoshTotals.billBalance(sc.id);
+    if (served !== undefined) return Math.max(0, round2(served));
+  }
   const scId = String(sc.id);
   const asOf = getAsOfDueState(cutoffYmd);
   const extraPaidAsOfP = Number(asOf.supplierPaidByCreditP[scId] || 0);
   return Math.max(0, fromPaisa(toPaisa(sc.total) - toPaisa(sc.paid) - extraPaidAsOfP));
 }
 
+let __latestBookDateCache = null;
+function serverBalancesApplyToCutoff(cutoffYmd) {
+  if(!cutoffYmd || !window.KoshTotals || !KoshTotals.billsLoaded()) return false;
+  const revision = window.__dataRevision || 0;
+  if(!__latestBookDateCache || __latestBookDateCache.dataset !== data || __latestBookDateCache.revision !== revision) {
+    let latest = '';
+    for(const key of ['transactions', 'credits', 'supplierCredits', 'returns', 'payments', 'supplierPayments', 'loanPayments']) {
+      for(const row of (data[key] || [])) {
+        const day = row.localDate || dateToYMDLocal(row.date);
+        if(day > latest) latest = day;
+      }
+    }
+    __latestBookDateCache = { dataset: data, revision, latest };
+  }
+  const latest = __latestBookDateCache.latest;
+  return !!latest && cutoffYmd >= latest;
+}
+
 function getSupplierTotalPaid(sc) {
   const key = `sp|${window.__dataRevision || 0}|${String(sc?.id || '')}`;
   if(__currentDueCache.has(key)) return __currentDueCache.get(key);
+  if(window.KoshTotals && KoshTotals.billsLoaded()) {
+    const served = KoshTotals.billRow(sc?.id);
+    if(served) return memoCurrentDue(key, round2((Number(sc?.paid) || 0) + (Number(served.allocated) || 0)));
+  }
   const core = getCoreCalcState(data);
   const extraPaid = Number(core.supplierPaidByCredit[String(sc.id)] || 0);
   const out = round2((Number(sc.paid) || 0) + extraPaid);
@@ -12736,13 +13075,11 @@ function getSupplierIdentityKey(sc) {
 function groupSupplierCredits(list) {
   const map = new Map();
   (list || []).forEach(sc => {
-    // Split by direction for the same reason as the customer side above.
-    const reversed = creditIsReversed(sc);
-    const key = getSupplierIdentityKey(sc) + (reversed ? '|owes' : '');
+    const key = getSupplierIdentityKey(sc);
     if(!map.has(key)) {
       map.set(key, {
         key,
-        reversed,
+        reversed: false,
         supplierName: (sc.supplierName || 'Unknown Supplier').trim() || 'Unknown Supplier',
         supplierPhone: normalizePhone(sc.supplierPhone || ''),
         total: 0,
@@ -12762,6 +13099,33 @@ function groupSupplierCredits(list) {
     const currentAnchor = g.bills.find(x => x.id === g.anchorId) || sc;
     if(creditDueOf(sc) > creditDueOf(currentAnchor) + 0.0001) g.anchorId = sc.id;
   });
+  for (const g of map.values()) {
+    if(g.bills.every(c => c.isLoan)) continue;
+    const rows = [...(data.credits || []), ...(data.supplierCredits || [])]
+      .filter(c => !c.isLoan && creditSideOf(c) === 'supplier' && getSupplierIdentityKey(c) === g.key);
+    const receivable = rows.filter(c => String(c.direction) === 'receivable')
+      .reduce((s, c) => s + creditDueOf(c), 0);
+    const payable = rows.filter(c => String(c.direction) === 'payable')
+      .reduce((s, c) => s + creditDueOf(c), 0);
+    g.due = round2(payable - receivable);
+    // Keep the purchase invoice value visible while tracking return credits
+    // separately. Net value remains the basis for progress and balances.
+    const receivableTotal = rows.filter(c => String(c.direction) === 'receivable')
+      .reduce((s, c) => s + (Number(c.total) || 0), 0);
+    const payableTotal = rows.filter(c => String(c.direction) === 'payable')
+      .reduce((s, c) => s + (Number(c.total) || 0), 0);
+    g.total = round2(payableTotal - receivableTotal);
+    g.paid = round2(g.total - g.due);
+    const invoiceRows = rows.filter(c => c.sourceTable === 'purchases');
+    // Account summary includes settled bills even when the visible list is
+    // filtered. Keep those bills available for inspecting their payments.
+    g.historyBills = rows.filter(c => String(c.direction) === 'payable');
+    g.hasInvoiceTotal = invoiceRows.length > 0;
+    g.invoiceTotal = round2(invoiceRows.reduce((s, c) => s + (Number(c.total) || 0), 0));
+    g.returnTotal = round2(rows.filter(c => c.sourceTable === 'returns')
+      .reduce((s, c) => s + (Number(c.total) || 0), 0));
+    g.reversed = g.due < -0.001;
+  }
   return [...map.values()].sort((a,b)=>{
     const dueDiff = b.due - a.due;
     if(Math.abs(dueDiff) > 0.001) return dueDiff;
@@ -12795,24 +13159,32 @@ function buildCreditMetrics(periodType, periodDate) {
     ? sqlitePeriodRows.payments
     : (data.payments || []).filter(p => inPeriod(p.date));
 
-  // THE HEADLINES COUNT ONE DIRECTION EACH.
-  //
-  // "Total Customer Due" means money customers owe the shop. A refund the shop
-  // owes a customer is the opposite of that, so it does not belong in the same
-  // sum - adding it would make the figure smaller when the shop's position got
-  // worse. It is reported separately below, and the tabs still show both.
   const custBills = allCredits.filter(c => creditSideOf(c) === 'customer');
   const suppBills = allSupplierCredits.filter(sc => creditSideOf(sc) === 'supplier');
-  const totalCustomerDue = round2(custBills.reduce((s,c)=>s+getCreditDue(c),0));
-  const totalSupplierDue = round2(suppBills.reduce((s,sc)=>s+getSupplierDue(sc),0));
-  // The two reversed positions: what the shop owes customers (unrefunded sale
-  // returns) and what suppliers owe the shop (unrefunded purchase returns).
-  const owedToCustomers = round2((data.supplierCredits || [])
-    .filter(b => !isCreditArchived(b) && creditSideOf(b) === 'customer')
-    .reduce((s,b)=>s+getSupplierDue(b),0));
-  const owedBySuppliers = round2((data.credits || [])
-    .filter(b => !isCreditArchived(b) && creditSideOf(b) === 'supplier')
-    .reduce((s,b)=>s+getCreditDue(b),0));
+  const netByParty = (rows, keyFn) => {
+    const map = new Map();
+    rows.forEach(row => {
+      const key = keyFn(row);
+      const old = map.get(key) || 0;
+      map.set(key, old + (String(row.direction) === 'receivable'
+        ? creditDueOf(row) : -creditDueOf(row)));
+    });
+    return [...map.values()];
+  };
+  const customerNet = netByParty(
+    [...(data.credits || []), ...(data.supplierCredits || [])]
+      .filter(row => !isCreditArchived(row) && !row.isLoan && creditSideOf(row) === 'customer'),
+    getCreditCustomerKey
+  );
+  const supplierNet = netByParty(
+    [...(data.credits || []), ...(data.supplierCredits || [])]
+      .filter(row => !isCreditArchived(row) && !row.isLoan && creditSideOf(row) === 'supplier'),
+    getSupplierIdentityKey
+  );
+  const totalCustomerDue = round2(customerNet.reduce((s, n) => s + Math.max(0, n), 0));
+  const totalSupplierDue = round2(supplierNet.reduce((s, n) => s + Math.max(0, -n), 0));
+  const owedToCustomers = round2(customerNet.reduce((s, n) => s + Math.max(0, -n), 0));
+  const owedBySuppliers = round2(supplierNet.reduce((s, n) => s + Math.max(0, n), 0));
   const totalAllDue = round2(totalCustomerDue + totalSupplierDue);
   const totalAllGiven = round2(allCredits.reduce((s,c)=>s+(Number(c.total)||0),0));
   const openCustCount = new Set(custBills.filter(c=>getCreditDue(c)>0).map(c=>getCreditCustomerKey(c))).size;
@@ -13588,21 +13960,6 @@ if ('serviceWorker' in navigator && !window.location.pathname.includes('index_ca
 </script>
 </body>
 </html>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 

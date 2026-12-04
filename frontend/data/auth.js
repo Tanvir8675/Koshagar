@@ -22,13 +22,16 @@ window.KoshAuth = (function () {
   const ANON_KEY = () => String(window.__KOSHAGAR_SUPABASE_KEY || '');
 
   async function authFetch(path, { method = 'POST', body, token } = {}) {
+    const headers = {
+      apikey: ANON_KEY(),
+      'Content-Type': 'application/json'
+    };
+    // The publishable API key is not a JWT. Only send Authorization when this
+    // request is authenticated with a real Supabase access token.
+    if (token) headers.Authorization = `Bearer ${token}`;
     const res = await fetch(`${URL_BASE()}/auth/v1${path}`, {
       method,
-      headers: {
-        apikey: ANON_KEY(),
-        Authorization: `Bearer ${token || ANON_KEY()}`,
-        'Content-Type': 'application/json'
-      },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body)
     });
     const text = await res.text();
@@ -74,7 +77,7 @@ window.KoshAuth = (function () {
   async function isUsernameFree(username) {
     const res = await fetch(`${URL_BASE()}/rest/v1/rpc/username_available`, {
       method: 'POST',
-      headers: { apikey: ANON_KEY(), Authorization: `Bearer ${ANON_KEY()}`, 'Content-Type': 'application/json' },
+      headers: { apikey: ANON_KEY(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ p_username: String(username || '').toLowerCase().trim() })
     });
     if (!res.ok) return false;
@@ -140,7 +143,7 @@ window.KoshAuth = (function () {
     try {
       const res = await fetch(`${URL_BASE()}/rest/v1/rpc/resolve_login_identifier`, {
         method: 'POST',
-        headers: { apikey: ANON_KEY(), Authorization: `Bearer ${ANON_KEY()}`, 'Content-Type': 'application/json' },
+        headers: { apikey: ANON_KEY(), 'Content-Type': 'application/json' },
         body: JSON.stringify({ p_identifier: v })
       });
       if (!res.ok) return null;

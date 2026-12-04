@@ -67,7 +67,7 @@ window.KoshLoad = (function () {
       sales, saleLines, purchases, purchaseLines,
       returns, returnLines, adjustments,
       bills, payments, allocations,
-      expenses, withdrawals, capital, openingCash, loans, edits
+      expenses, withdrawals, capital, openingCash, loans, edits, returnSummaries
     ] = await Promise.all([
       api.selectAll('products',       `${S}&select=*&order=name,id`),
       api.selectAll('units',          `${S}&select=id,name&order=name,id`),
@@ -92,7 +92,9 @@ window.KoshLoad = (function () {
       // loads normally and simply shows no edit notes, rather than refusing to
       // open the app over a missing badge.
       api.selectAll('document_edits', `${S}&select=*&order=created_at,id`)
-         .catch((err) => { console.warn('document_edits unavailable:', err?.message || err); return []; })
+         .catch((err) => { console.warn('document_edits unavailable:', err?.message || err); return []; }),
+      api.selectAll('v_return_line_summary', `${S}&select=*&order=kind,line_id`)
+         .catch(() => []) // Missing migration/read failure: show unavailable, never estimate money.
     ]);
 
     const partyById = new Map(parties.map((p) => [p.id, p]));
@@ -189,7 +191,7 @@ window.KoshLoad = (function () {
         cost: num(l.qty_base) > 0 ? r2(num(l.cogs_amount) / num(l.qty_base)) : 0,
         costTotal: num(l.cogs_amount),
         total: num(l.line_total), cashPaid: cash[i] || 0,
-        billId: s.invoice_no, legacyBillId: s.legacy_no || '',
+        billId: s.invoice_no, legacyBillId: s.legacy_no || '', docLineNo: l.line_no,
         customer: nameOf(party, s.note), customerPhone: party ? (party.phone || '') : '',
         supplier: '', productName: l.product_name, entryUnit: l.unit_name,
         entryFactor: num(l.entry_factor), entryQty: num(l.qty_entered),
@@ -254,7 +256,7 @@ window.KoshLoad = (function () {
           : 0,
         cost: num(l.landed_unit_cost), landedUnitCost: num(l.landed_unit_cost),
         total: num(l.line_total), cashPaid: cash[i] || 0,
-        billId: p.bill_no, legacyBillId: p.legacy_no || '',
+        billId: p.bill_no, legacyBillId: p.legacy_no || '', docLineNo: l.line_no,
         supplier: nameOf(party, p.note), supplierPhone: party ? (party.phone || '') : '',
         customer: '', productName: l.product_name, entryUnit: l.unit_name,
         entryFactor: num(l.entry_factor), entryQty: num(l.qty_entered),
@@ -288,7 +290,7 @@ window.KoshLoad = (function () {
         id: l.id, type: 'return',
         returnType: r.kind === 'sale_return' ? 'sale-return' : 'purchase-return',
         date: r.occurred_at, localDate: r.business_date,
-        productId: l.product_id, qty: num(l.qty_base), price: num(l.unit_price),
+        productId: l.product_id, qty: num(l.qty_base), price: netUnitPrice(l.line_total, l.qty_base),
         cost: num(l.qty_base) > 0 ? r2(num(l.cost_amount) / num(l.qty_base)) : 0,
         total: num(l.line_total), cashPaid: refund[i] || 0,
         linkedTxId: l.original_sale_line_id || l.original_purchase_line_id || '',
@@ -305,7 +307,7 @@ window.KoshLoad = (function () {
         id: a.id, type: a.kind === 'opening' ? 'purchase' : 'adjustment',
         adjustmentType: a.kind, date: a.occurred_at, localDate: a.business_date,
         productId: a.product_id, qty: num(a.qty_base), price: num(a.unit_cost),
-        cost: num(a.unit_cost), total: r2(num(a.qty_base) * num(a.unit_cost)),
+        cost: num(a.unit_cost), total: a.cost_amount == null ? r2(num(a.qty_base) * num(a.unit_cost)) : num(a.cost_amount),
         cashPaid: 0, opening: a.kind === 'opening' ? 1 : 0,
         productName: a.product_name, reason: a.note || '',
         ...editOf(a.id)
@@ -346,6 +348,11 @@ window.KoshLoad = (function () {
     }
 
     tx.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const returnSummaryByLine = new Map((returnSummaries || []).map(r => [r.kind + ':' + r.line_id, r]));
+    for(const row of tx) {
+      const summary = returnSummaryByLine.get(row.type + ':' + row.id);
+      if(summary && summary.shop_id === shopId) row.returnSummary = summary;
+    }
     target.transactions = tx;
 
     // -------------------------------------------------------------------
@@ -385,9 +392,18 @@ window.KoshLoad = (function () {
     // actually settles an argument is the original one: "the 620 you owe me" is
     // remembered as part of a sale, not as a return in its own right.
     const returnOfDoc = new Map();
+    const returnProductsById = new Map();
     for (const x of returns) {
       docNoById.set(x.id, x.return_no);
       returnOfDoc.set(x.id, x.original_sale_id || x.original_purchase_id || null);
+    }
+    for (const r of returns) {
+      const lines = returnLinesBy.get(r.id) || [];
+      returnProductsById.set(r.id, lines.map((l) => ({
+        productId: l.product_id,
+        qty: num(l.qty_base),
+        price: netUnitPrice(l.line_total, l.qty_base)
+      })));
     }
     for (const l of saleLines)
       docLineTotal.set(l.sale_id, r2((docLineTotal.get(l.sale_id) || 0) + num(l.line_total)));
@@ -446,6 +462,16 @@ window.KoshLoad = (function () {
       const total = lineTotal != null
         ? r2(lineTotal - (docDiscount.get(b.source_id) || 0))
         : num(b.amount);
+      const products = b.source_table === 'returns'
+        ? (returnProductsById.get(b.source_id) || [])
+        : [];
+      // party_bills.amount is the unpaid portion when the original sale or
+      // purchase was posted. The difference is the cash paid at that time;
+      // later posted payments are represented separately in target.payments.
+      // Return credits and opening balances have no initial cash component.
+      const initialPaid = b.source_table === 'sales' || b.source_table === 'purchases'
+        ? Math.max(0, r2(total - num(b.amount)))
+        : 0;
       return {
         id: b.id, date: b.occurred_at, localDate: b.business_date,
         // Which way the money runs, and which side of the counter it is owed
@@ -460,7 +486,8 @@ window.KoshLoad = (function () {
         isLoan: b.source_table === 'loans',
         lenderName: b.source_table === 'loans' ? (lenderByLoanId.get(b.source_id) || '') : '',
         total,
-        paid: Math.max(0, r2(total - num(b.amount))),
+        paid: initialPaid,
+        products,
         customerName: party.name || '', customerPhone: party.phone || '',
         supplierName: party.name || '', supplierPhone: party.phone || '',
         partyId: b.party_id,
@@ -492,11 +519,22 @@ window.KoshLoad = (function () {
     // too high while the database was perfectly correct.
     //
     // The parts sum to the payment, so cash totals are unchanged either way.
+    const paymentBillById = new Map(bills.map(b => [b.id, b]));
+    const paymentSide = (p) => {
+      const sides = new Set((allocByPayment.get(p.id) || []).map(a => {
+        const bill = paymentBillById.get(a.bill_id);
+        return bill ? (bill.source_table === 'loans' ? 'loan' : sideOfBill(bill)) : null;
+      }));
+      // Historical mixed payments and advances keep their original unscoped
+      // behavior; a single-account payment stays on that account when edited.
+      return sides.size === 1 ? [...sides][0] : null;
+    };
     const asPayment = (p) => {
       const allocs = allocByPayment.get(p.id) || [];
       const party = partyById.get(p.party_id) || {};
       const base = {
         date: p.occurred_at, localDate: p.business_date,
+        paymentId: p.id, paymentTotal: num(p.amount), paymentSide: paymentSide(p), note: p.note || '',
         customer: party.name || '', supplier: party.name || '',
         partyId: p.party_id, method: p.method,
         ...editOf(p.id)
@@ -549,6 +587,8 @@ window.KoshLoad = (function () {
         const pm = paymentById.get(a.payment_id);
         return (pm && pm.status === 'posted') ? {
           id: a.id,
+          paymentId: pm.id, paymentTotal: num(pm.amount), paymentSide: paymentSide(pm),
+          partyId: pm.party_id, method: pm.method,
           loanTxId: loanIdByBill.get(a.bill_id),
           // The bill this repayment settled. The loan screens work by loan id,
           // but the credit page works by bill - and without this the same

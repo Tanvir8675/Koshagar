@@ -51,12 +51,17 @@ window.KoshApi = (function () {
 
   function headers(extra) {
     const key = ANON_KEY();
-    return {
+    const out = {
       apikey: key,
-      Authorization: `Bearer ${accessToken || key}`,
       'Content-Type': 'application/json',
       ...(extra || {})
     };
+    // sb_publishable_* keys are opaque API keys, not JWTs. Send them through
+    // `apikey` only; Authorization is reserved for the signed-in user's JWT.
+    // Sending a publishable key as a bearer token can make PostgREST reject
+    // every request with an Invalid JWT response.
+    if (accessToken) out.Authorization = `Bearer ${accessToken}`;
+    return out;
   }
 
   // ---------------------------------------------------------------------
@@ -85,8 +90,11 @@ window.KoshApi = (function () {
     PURCHASE_PARTLY_SOLD:(m) => m.replace(/^PURCHASE_PARTLY_SOLD:\s*/, '❌ '),
     // Raised by edit_document. Each one names the later document standing in
     // the way, because "cannot edit" on its own leaves nothing to do about it.
-    HAS_RETURNS:         (m) => m.replace(/^HAS_RETURNS:\s*/, '❌ '),
-    HAS_PAYMENTS:        (m) => m.replace(/^HAS_PAYMENTS:\s*/, '❌ '),
+    HAS_RETURNS:         () => '❌ This bill has an active return. Open its return history and undo the linked return before editing this bill.',
+    HAS_PAYMENTS:        (m) => m.replace(/^HAS_PAYMENTS:\s*/, '❌ ') + ' Open payment history and undo the linked payment first. Then retry this action.',
+    HAS_ACTIVE_RETURN:   (m) => m.replace(/^HAS_ACTIVE_RETURN:\s*/, '❌ ') + ' Open the linked return in history and undo it first.',
+    HAS_RETURN_SETTLEMENT: () => '❌ Return credit has settled part of this bill. Open return history and undo the return that supplied this credit before cancelling the bill.',
+    ADJUSTMENT_STOCK_CONSUMED: () => '❌ Stock from this opening or correction has already been used. Undo the dependent stock transactions before cancelling this entry.',
     // The database now names the sale in the way and says what to do about it
     // (43_return_undo_message.sql), so the sentence is passed through whole -
     // only the code and the icon are swapped.
@@ -183,8 +191,11 @@ window.KoshApi = (function () {
   // ---------------------------------------------------------------------
   // Transport
   // ---------------------------------------------------------------------
-  async function request(path, { method = 'GET', body, prefer, timeoutMs = 20000, _retried = false } = {}) {
+  async function request(path, { method = 'GET', body, prefer, timeoutMs = 20000, _retried = false, _transportRetried = false } = {}) {
     if (!URL_BASE()) throw Object.assign(new Error('Supabase URL is not configured.'), { code: 'CONFIG' });
+    const keyed = method === 'POST' && body?.p_payload?.idempotency_key;
+    const financialWrite = method === 'POST' && (keyed || /^\/rpc\/(post_|record_payment$|reverse_|edit_document$|set_opening_cash$|restore_shop_data$)/.test(path));
+    const unknownOutcome = () => Object.assign(new Error('The database result could not be confirmed. Reconnect and check the transaction history before trying this action again.'), {code:'WRITE_OUTCOME_UNKNOWN'});
 
     // Only when there is a session to keep; signed-out calls use the anon key.
     if (accessToken) await keepSessionFresh(false);
@@ -201,6 +212,14 @@ window.KoshApi = (function () {
       });
       text = await res.text();
     } catch (netErr) {
+      // A lost reply does not mean the transaction failed. Retry only keyed
+      // posting calls, with the identical body/key, never create a new action.
+      const retrySafe = keyed && /^\/rpc\/(post_(sale|purchase|return|expense|cash_withdrawal|capital_movement|adjustment|loan|cash_adjustment)|record_payment|set_opening_cash)$/.test(path);
+      if(retrySafe && !_transportRetried) {
+        clearTimeout(timer);
+        return request(path, {method, body, prefer, timeoutMs, _retried, _transportRetried:true});
+      }
+      if(financialWrite) throw unknownOutcome();
       const t = translateError(netErr && netErr.message);
       throw Object.assign(new Error(t.message), t);
     } finally {
@@ -212,20 +231,90 @@ window.KoshApi = (function () {
 
     if (!res.ok) {
       const detail = payload?.message || payload?.hint || payload?.error_description || text || res.statusText;
+      // A gateway response cannot prove the transaction rolled back. Nor can
+      // rejection of a retry prove that the first, unanswered request failed.
+      if(financialWrite && (_transportRetried || [408,502,503,504].includes(res.status))) throw unknownOutcome();
 
       // One retry, once. If the refresh itself fails the session is genuinely
       // gone and the error below says so - retrying again would only loop.
       if (!_retried && isExpiredToken(res, detail)) {
         await keepSessionFresh(true);
         if (accessToken) {
-          return request(path, { method, body, prefer, timeoutMs, _retried: true });
+          return request(path, { method, body, prefer, timeoutMs, _retried: true, _transportRetried });
         }
       }
 
       const t = translateError(detail);
       throw Object.assign(new Error(t.message), { ...t, status: res.status });
     }
+    // Financial RPCs return a JSON object. A proxy's HTML/empty success reply
+    // is not evidence of a committed transaction.
+    if(financialWrite && (!payload || typeof payload !== 'object' || Array.isArray(payload))) throw unknownOutcome();
     return payload;
+  }
+
+  const replaySafePosting = fn => /^(post_(sale|purchase|return|expense|cash_withdrawal|capital_movement|adjustment|loan|cash_adjustment)|record_payment|set_opening_cash)$/.test(fn);
+  const reversalTables = {sale:'sales',purchase:'purchases',return:'returns',payment:'payments',expense:'expenses',cash_withdrawal:'cash_withdrawals',capital_movement:'capital_movements',adjustment:'adjustments',loan:'loans'};
+  const recoverableRequest = (fn,args) =>
+    ((replaySafePosting(fn) || fn === 'edit_document' || fn === 'remove_document_line') && args?.p_payload?.idempotency_key)
+    || (fn === 'reverse_document' && Object.hasOwn(reversalTables,args?.p_type) && args?.p_id);
+  const pendingKey = shop => {
+    const owner = loadSession()?.user?.id || 'session';
+    return `koshagar.pending-write:${URL_BASE()}:${owner}:${shop}`;
+  };
+  function pendingWrite(shop) {
+    if(!shop) return null;
+    const raw = localStorage.getItem(pendingKey(shop));
+    if(!raw) return null;
+    try { return JSON.parse(raw); }
+    catch (_) { throw new Error('Saved request information is damaged. Do not re-enter the transaction; check its history first.'); }
+  }
+  const pendingError = () => Object.assign(new Error('An earlier save is not confirmed. Use Recover saved request before entering another transaction.'), {code:'WRITE_OUTCOME_UNKNOWN'});
+  async function trackedRpc(fn, args, recovering = false) {
+    const shop = args?.p_shop;
+    const track = shop && recoverableRequest(fn,args);
+    if(!track) {
+      if(shop && pendingWrite(shop) && /^(post_|record_|reverse_|edit_|set_|restore_)/.test(fn)) throw pendingError();
+      return request(`/rpc/${fn}`, {method:'POST', body:args || {}});
+    }
+    // A cross-tab lock covers both the persistent marker and the request.
+    // This is recovery of an already submitted online action, not an offline queue.
+    if(!window.navigator?.locks) throw new Error('This browser cannot safely coordinate saves. Use a current browser over HTTPS.');
+    const storageKey = pendingKey(shop);
+    return navigator.locks.request(storageKey, async () => {
+      const previous = pendingWrite(shop);
+      if(previous && !recovering) throw pendingError();
+      if(recovering && !previous) throw new Error('No pending request remains. Reload the books to see the confirmed result.');
+      const saved = recovering ? previous : {fn, args, createdAt:new Date().toISOString()};
+      if(!recoverableRequest(saved.fn,saved.args) || saved.args?.p_shop !== shop) throw pendingError();
+      // Fail before sending if the recovery record cannot be persisted.
+      localStorage.setItem(storageKey, JSON.stringify(saved));
+      if(localStorage.getItem(storageKey) !== JSON.stringify(saved)) throw new Error('Could not preserve the save request. Nothing was sent.');
+      let committed = false;
+      try {
+        let result;
+        if(recovering && saved.fn === 'reverse_document') {
+          // Never replay an unkeyed reversal. Only an authoritative reversed
+          // document resolves it; missing/posted/hidden rows prove nothing.
+          const query = new URLSearchParams({select:'id,status',shop_id:`eq.${shop}`,id:`eq.${saved.args.p_id}`});
+          const rows = await request(`/${reversalTables[saved.args.p_type]}?${query}`);
+          if(!Array.isArray(rows) || rows.length !== 1 || rows[0].id !== saved.args.p_id || rows[0].status !== 'reversed') throw pendingError();
+          result = {ok:true,status:'reversed',document_id:saved.args.p_id};
+        } else {
+          // edit_document checks its key before reversing anything (30/69).
+          result = await request(`/rpc/${saved.fn}`, {method:'POST', body:saved.args});
+        }
+        committed = true;
+        localStorage.removeItem(storageKey);
+        return result;
+      } catch(err) {
+        // A rejected recovery cannot disprove an earlier commit. Keep the key
+        // until this exact request returns its database-confirmed result.
+        if(recovering || committed) throw pendingError();
+        if(err?.code !== 'WRITE_OUTCOME_UNKNOWN') localStorage.removeItem(storageKey);
+        throw err;
+      }
+    });
   }
 
   // ---------------------------------------------------------------------
@@ -233,7 +322,13 @@ window.KoshApi = (function () {
   // ---------------------------------------------------------------------
   return {
     // Call a database function. This is how every write happens.
-    rpc: (fn, args) => request(`/rpc/${fn}`, { method: 'POST', body: args || {} }),
+    rpc: (fn, args) => trackedRpc(fn, args),
+    pendingWrite,
+    recoverPending(shop) {
+      const saved = pendingWrite(shop);
+      if(!saved) return Promise.reject(new Error('No pending request was found.'));
+      return trackedRpc(saved.fn, saved.args, true);
+    },
 
     // Read a table or view. RLS narrows the rows to the caller's own shop, so
     // there is no shop filter to forget here.

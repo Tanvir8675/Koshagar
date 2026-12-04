@@ -1,0 +1,3585 @@
+{
+  "date": "2026-10-26",
+  "scope": "Disposable PGlite, authenticated synthetic RPCs and extracted actual report function; no production access",
+  "notes": [
+    "FAIL means an independently expected result disagreed; process exit0 means the audit completed, not correctness.",
+    "net_profit is an audit query: actual profit_summary.profit minus posted expenses; full browser display not exercised.",
+    "G08 requires an advance-accounting policy decision; G11 exercises schema-supported multiple accounts, not the single-drawer UI.",
+    "Default fixture:20 opening units at10, opening cash1000 on25October; no dues. S09/S10 stock0; S11-S15 stock0 cash20000; S28 stock0."
+  ],
+  "migrations": [
+    "01_foundation.sql",
+    "02_master_data.sql",
+    "03_operations.sql",
+    "04_finance.sql",
+    "05_views.sql",
+    "06_functions.sql",
+    "07_returns_reversals.sql",
+    "08_cash_documents.sql",
+    "09_rls.sql",
+    "10_adjustments.sql",
+    "11_cash_adjustments.sql",
+    "12_loans.sql",
+    "13_backup.sql",
+    "14_shop_lifecycle.sql",
+    "15_storage.sql",
+    "16_lock_writes.sql",
+    "17_auth_profiles.sql",
+    "18_grant_new_objects.sql",
+    "19_user_deletion.sql",
+    "20_service_role_writes.sql",
+    "21_match_app_calculations.sql",
+    "22_purchase_return_cost.sql",
+    "23_import_historical_cash.sql",
+    "24_reverse_cash_documents.sql",
+    "25_reverse_adjustment.sql",
+    "26_inspect_helpers.sql",
+    "27_unit_kinds.sql",
+    "28_extra_cost_is_cash.sql",
+    "29_edit_documents.sql",
+    "30_document_edits.sql",
+    "31_return_party.sql",
+    "32_archive_and_loan_reversal.sql",
+    "33_export_fix_and_archived_readonly.sql",
+    "34_create_product_conflict.sql",
+    "35_keep_last_archive.sql",
+    "36_restore_shop_data.sql",
+    "37_export_the_reasons.sql",
+    "38_product_name_unique.sql",
+    "39_cash_summary.sql",
+    "40_ledger_as_of.sql",
+    "41_profit_summary.sql",
+    "42_product_sales.sql",
+    "43_return_undo_message.sql",
+    "44_reverse_sale_alias.sql",
+    "45_purchase_cash_guard.sql",
+    "46_expense_cash_guard.sql",
+    "47_payment_cash_guard.sql",
+    "48_lender_party_kind.sql",
+    "49_capital_and_refund_cash_guard.sql",
+    "50_import_allows_history.sql",
+    "51_audit_names_the_party.sql",
+    "52_wipe_all_data.sql",
+    "53_wipe_guard_fix.sql",
+    "54_wipe_opens_the_delete_door.sql",
+    "55_restore_backend_exemption.sql",
+    "56_profile_columns.sql",
+    "57_backend_check_survives_key_rotation.sql",
+    "58_due_is_netted_per_party.sql",
+    "59_loan_is_not_supplier_due.sql",
+    "60_old_bill_numbers_restored.sql",
+    "61_merge_duplicate_parties.sql",
+    "62_due_totals_by_side.sql",
+    "63_close_the_api_surface.sql",
+    "64_return_bill_offsets.sql",
+    "65_return_cancel_guards.sql",
+    "66_return_posting_guards.sql",
+    "67_backend_identity_guard.sql",
+    "68_payment_account_scope.sql"
+  ],
+  "fingerprints": {
+    "db/postgres/01_foundation.sql": "b158374a039c141f3c40179b6327a574992284a8d1d938fb6c35c777ee24c25f",
+    "db/postgres/02_master_data.sql": "48b2f1fd8f8e9ddc1193e29820f65dbd2a84c29b69537803a89d2493b6afcf47",
+    "db/postgres/03_operations.sql": "81082d75e457c7c32cc12007a790505ea0febd5407e5a3a1e4e1da92b20b3dad",
+    "db/postgres/04_finance.sql": "4b46a1904b26af7b9e286e4d74aeb1e4f5941f83519ef182d8ca1151c728dba0",
+    "db/postgres/05_views.sql": "d86c8f159f302b4f2c76f9b79e9b7da0f54e328aca82a429fdba38479e54df39",
+    "db/postgres/06_functions.sql": "28f8503ad520fcfcd9f79c9fc07e62ee96b9aedf2ba5c64c679960c46047b903",
+    "db/postgres/07_returns_reversals.sql": "3486bf889ed53c9e5267649de16074886e26862701406c02b47105e0994f7269",
+    "db/postgres/08_cash_documents.sql": "de9e993a41914b38872c9468d9cd0e1163c1c629629584ef9f03560ec7fc3aa1",
+    "db/postgres/09_rls.sql": "83377d0cea3e2a23e6bf011651eed0e996f65f0ffeccdc0d1692008ced7551da",
+    "db/postgres/10_adjustments.sql": "17fcdcb48b4c0f201ef25d9da1858dcd0af9b5891c1cb19e781d26ac2106c40d",
+    "db/postgres/11_cash_adjustments.sql": "c8374b320d796708c53f12626298dc3f75c02db3d6a8f15cba7e5dcc96e8ee2c",
+    "db/postgres/12_loans.sql": "b85515434828ac683db94373a613eb524d1874cc8ed7d74f52343c66397892bf",
+    "db/postgres/13_backup.sql": "b012ce38f0d516e2bebc31e98646b313f74b34c734d878727e5ee828b31bd8a0",
+    "db/postgres/14_shop_lifecycle.sql": "1867011822a127cd0343ba4b0c06f7eafe45535cbbbad2eea6bbdaab88a7c9bb",
+    "db/postgres/15_storage.sql": "bfc7a8ee41876a058741032e6e59718f5e7a760a8c0853829b7b79f90a37dd57",
+    "db/postgres/16_lock_writes.sql": "d7fbb3ab126b3ea94eeafbf1e52573bd551eda0960905c6014ed45b1039c3d53",
+    "db/postgres/17_auth_profiles.sql": "f9607174e2fe5733cc5800e80909f0939c14580d56ddc88d900bef94085cf567",
+    "db/postgres/18_grant_new_objects.sql": "3b0084e716d45d17444896297c6cc7f0d34082d8ea901c1a476dd773506a88cc",
+    "db/postgres/19_user_deletion.sql": "88273f6522b8056d0df0b43eb5a209f22c6da9a8ce845408042f9af559331a31",
+    "db/postgres/20_service_role_writes.sql": "de67687d758df8cc3d8d5982bccd136a8c1314c5a31fd1eb89607f2f32e28035",
+    "db/postgres/21_match_app_calculations.sql": "4c430d635c1c3eb93bf5f06d1998bb035e08fe45ed5735bc00440660038a473c",
+    "db/postgres/22_purchase_return_cost.sql": "e37dc85dc9c5682a7bc2f9cb0f75b29db1fe87d89b5a342a1a863acf8d4c7844",
+    "db/postgres/23_import_historical_cash.sql": "d01fbab8914f3512363a2376d3fc1afe32c11b252bb52e5debf9337041e76f08",
+    "db/postgres/24_reverse_cash_documents.sql": "9cfbcf04f8be01f3d97742658cb70bc7d741ecc5183121cb4355d5a12fe8e428",
+    "db/postgres/25_reverse_adjustment.sql": "f78a6895e9e7a597dd9abbf09ab6bdeee2873a29bb621df92e0fdd2a9176ddc7",
+    "db/postgres/26_inspect_helpers.sql": "3725f208a8f0aeb8e8012ff43446df4796446127f1976f38af17ece0aa9d795a",
+    "db/postgres/27_unit_kinds.sql": "357598cc24db4ef42e984251b83f101643dc1ea27d814edb2e47454caed5e8a0",
+    "db/postgres/28_extra_cost_is_cash.sql": "3f5e701c96b6607cb9edf2a49a5853d3af48de5c58af63fbb12d58303fa6967d",
+    "db/postgres/29_edit_documents.sql": "4d9f39392f1292e0aa665e90b0275fef359e2a7806073b452c813370f0ad064b",
+    "db/postgres/30_document_edits.sql": "e6603e597f71dd4ddd63fd326f885a60bbe7473e08d6b1fdad2a1dbd66af277b",
+    "db/postgres/31_return_party.sql": "d9efa4db726de7b55cbb4af023da682308ffa7c49f1da891fde3ddd1919e72ab",
+    "db/postgres/32_archive_and_loan_reversal.sql": "7e69d1f593fa7141490fa547debc9f48ab7456c8b275080eb1aa7d517bc7131d",
+    "db/postgres/33_export_fix_and_archived_readonly.sql": "5501d046f0f5d3aba26782fd7d266119767fcb06b5df89d0b92aa36f4816a7c4",
+    "db/postgres/34_create_product_conflict.sql": "b2ef15d6763b23489eaf7ec02f61b23bb38a7c25a866a34b2b61387c4ebecd5c",
+    "db/postgres/35_keep_last_archive.sql": "82f6c9cd81c0c789a930479350f3f7a31154569524df2608542054ab707da556",
+    "db/postgres/36_restore_shop_data.sql": "b1cbe841ecfe246b42dcda84e21c518d5922a3d30ef20c903b596d3f9ac70365",
+    "db/postgres/37_export_the_reasons.sql": "41d771419115588145c9c6682e540ddda6f882f6c66d0cf10744b7c2aa93825b",
+    "db/postgres/38_product_name_unique.sql": "6b14e77a56dbbf1590faa3fa5ae9aca1bc0904ea07327ce44a83781211ea4f72",
+    "db/postgres/39_cash_summary.sql": "b1594ffc23ab47aa2d8353e3852b881730e2c550ca902fa4ca3cd98cd2bb7566",
+    "db/postgres/40_ledger_as_of.sql": "0b4feb2ac7f5985c20a201cabbbef3993171cb4ecf866758e36ec828e8d0aa29",
+    "db/postgres/41_profit_summary.sql": "a42c9ec30f14d04a804ea8de6598ec9b67bdb3d328ba6c01ec65ac0e0cf310f1",
+    "db/postgres/42_product_sales.sql": "210b3ee637d30c7fbbc888f37520a9fdacfe1995736195c36ff38f26c9f825d2",
+    "db/postgres/43_return_undo_message.sql": "24e7c751cee4b0d8dbe157567ceefb52686ff53258661504ffcb6aaeb8669303",
+    "db/postgres/44_reverse_sale_alias.sql": "8dd8ec1ffd9eb3998ec8a389ff00d8102574c429dfb2ca96656b2176969e245c",
+    "db/postgres/45_purchase_cash_guard.sql": "9cde04e07e625755d00eca52c2d86b56cf7495fe06a97bf21940f89a98ace00b",
+    "db/postgres/46_expense_cash_guard.sql": "8d12d67af5176029d6dbb37d95609e106f8fa3a33fb861fe3ccad99ca7d3d31e",
+    "db/postgres/47_payment_cash_guard.sql": "4a85a6d00388de2f5247862d9c63eaf11cc315c7ad355f4bdd54cd756acd8f67",
+    "db/postgres/48_lender_party_kind.sql": "3da34ac9074c10bac6c0704ed73fd4e050f1abd42befda253a6b468dcd9fd36c",
+    "db/postgres/49_capital_and_refund_cash_guard.sql": "bc71ba21d2d87aa1021d8ab31c749d3a0030b997ade8947a0d87f8df157fb9eb",
+    "db/postgres/50_import_allows_history.sql": "219e47d1eeebfbb338cd8a70c1b09b911a507de2b27ae893387293c03ef86576",
+    "db/postgres/51_audit_names_the_party.sql": "0578160b0310a30e7aade6683f1f6061e4fce5e04cb7dd118e5a539fa2013fdc",
+    "db/postgres/52_wipe_all_data.sql": "636919aff388a116e899f3b50d71af90eeef4ac5237ab33a21abbe02f84f95af",
+    "db/postgres/53_wipe_guard_fix.sql": "490e1da118ac4f99001c07c17d665f88e24c439c917cf65a0f20e91cbb44f30c",
+    "db/postgres/54_wipe_opens_the_delete_door.sql": "137ef3ac4258035345c21f4aacdde01ce55b29660af6501bd94bff7d966e6615",
+    "db/postgres/55_restore_backend_exemption.sql": "18c0fac093b6032bd6340e573fede9d6dfe1691a487d4fa33861d3478e57a0d4",
+    "db/postgres/56_profile_columns.sql": "b6b075ec668c106c6f74c0f30d6d9b5c6527c836b777712dd324c501cee1db45",
+    "db/postgres/57_backend_check_survives_key_rotation.sql": "e96959891f52ab3a83d7db5aed7e359127adaad9da0d4ef79ef6c6ce765a8862",
+    "db/postgres/58_due_is_netted_per_party.sql": "607249f892e71dd239cf4b135d80ce6806e639f8a4f18ab1e5a4aecf624b8f97",
+    "db/postgres/59_loan_is_not_supplier_due.sql": "7b681304509b1cbc54c4e3582a0d0441cf30d2b8138785347629aa04dde4a752",
+    "db/postgres/60_old_bill_numbers_restored.sql": "ff745ffdd5bd1ddb68c09ba365bff79e76dca3746f56198e51749fd78253373c",
+    "db/postgres/61_merge_duplicate_parties.sql": "a6e93f79b59ede47cd35c530d54c8ef25092b1955920cdf2dff933dbf483b697",
+    "db/postgres/62_due_totals_by_side.sql": "692739df3e91d75d5b464c37e9cea30e5650bc37f7622bf3ae82a679ce51fb1a",
+    "db/postgres/63_close_the_api_surface.sql": "83a86dfdac6828b5a5376ab493f563cdfd9b5ac0746f580141c3f52e6b299e71",
+    "db/postgres/64_return_bill_offsets.sql": "eb7eb2a5eda9586b71842151662fb2af741d2ccd448b0bb2bcc0e0f5874aeaa1",
+    "db/postgres/65_return_cancel_guards.sql": "d41db931c2ece4a0e602ea12c46abb3119f31b072f0dd5bb9507cef1740484bb",
+    "db/postgres/66_return_posting_guards.sql": "b7a2e00562ea086f693c20c630064e7c11792b14176040622fd9be9534c86f4a",
+    "db/postgres/67_backend_identity_guard.sql": "d6d079a3b91f5144ab35e18f346477857e2d50b4f2d79c903d7480b8e3059ade",
+    "db/postgres/68_payment_account_scope.sql": "e454b272a854d125e5c2c6d174ac20d5fdcf68d064e75e0fa03d67609b49f428",
+    "frontend/index.html": "0719cc01dc6093d068346628e976d4d3036431c936938c9f1eeb7990cfc2d182",
+    "frontend/calc/financial.js": "31466dcccfe526585eff01d9c1a5efe56b1de79c3b36711c5aae2927d66448b4",
+    "frontend/data/auth.js": "197955d4495ec418b82ca8e79d19efb81c2e374fa2b9a314279b34f74b367a91",
+    "frontend/data/load-shop.js": "12c64d990d130db15088cdc29b442988fad7dc01dabc80638874e24d8473b4c5",
+    "frontend/data/server-totals.js": "dc524e969f12fa513b1439ca74a82cf78229c40a5fd74cb3d192c3b047e19535",
+    "frontend/data/supabase-api.js": "a494e252d88b1e4a4e02ff33929271b4cc9b8f0dcab73b831f96e4a6f2f2a6ce",
+    "frontend/data/write-shop.js": "78b4ca1e1fb0633b4d55df63d19c382e6846b2358cde808e364a1ab3b86e0078",
+    "frontend/modules/adjustments.js": "0067157163b0220935e6db218ecec242779ded7f33aad3c7abf6615849452fd9",
+    "frontend/modules/backup.js": "d07c7f174f46870284ec1f0099ff33362451051728b7481fb93001009abbda9f",
+    "frontend/modules/cashbook.js": "7d6578b22a12dec0d61d6ff7da7f4483af60a8ecedee474f87132fe768ed7282",
+    "frontend/modules/credit-page.js": "aeb0009aa2a2d0cdfd3cf27fbec1d5c7c60ef748ed41fe931f304776f15a9947",
+    "frontend/modules/entry-cart.js": "b01e23bf521b27c258b9675078423b1d277e7e28541b997d561fb0be68476fe4",
+    "frontend/modules/inventory.js": "e56d77fc0f92b8047b4bd7f02c8bce854d899ed8c17fcadf8d3272558fabb975",
+    "frontend/modules/invoice.js": "6963c25459fb847f700e747c33ab447f88b98c149d8004e4f653e9ca759c1d9e",
+    "frontend/modules/payments.js": "509aa8e1b872276495bb13f2768be50d665d99dd3d258084950aaaac2a717472",
+    "frontend/modules/reliability.js": "64130e8c80387b36dbc8f0102f7fa3dd17f2c93a661db16aabff8f6c7b713f2d",
+    "frontend/modules/reports.js": "9c245a1e259e6ac3b20258c2bec30b9f66cb65b09f0d56697494acb6bc4dca4a",
+    "frontend/modules/statement.js": "de72903cb0713b4d074cabd92ec2d6d7eac0ff35f0b3543281e84aa98051f056",
+    "frontend/ui/dashboard.js": "912a9083b6a351955d97a9217158ae566eed7b9cf888b427dda947e5bd90cd4c",
+    "frontend/ui/tx-render.js": "ac7a9ffc45edde2bc8366011333ffc97cac1922b9d2c9b5b5746421ab985b74a",
+    "tests/postgres.test.cjs": "19544dce9f6e82bb803bb0bb418a30a8363fd223133f0e25297b9cec6de9d6d1",
+    "tests/postgres-return-regression.sql": "1139f07bc6aa526d5aeef9e41ddf6925d66a9332cb16bb3862e7487781ae0bfc",
+    "tests/stability.test.cjs": "d5544c70619d9ed45aa74e9df6191489e59ead76b95db40aade6260b27a26c34"
+  },
+  "summary": {
+    "PASS": 35,
+    "FAIL": 16
+  },
+  "results": [
+    {
+      "id": "S01",
+      "description": "Full cash sale: 5×20=100, COGS 5×10=50",
+      "status": "PASS",
+      "invoice": {
+        "ok": true,
+        "cogs": 50,
+        "sale_id": "c2c7471d-6b7d-4df7-9057-7883b6aa46d2",
+        "net_total": 100,
+        "invoice_no": "INV-2026-000001",
+        "gross_profit": 50
+      },
+      "expected": {
+        "qty": 15,
+        "value": 150,
+        "cash": 1100,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 100,
+        "cogs": 50,
+        "profit": 50,
+        "net_profit": 50
+      },
+      "actual": {
+        "qty": 15,
+        "value": 150,
+        "cash": 1100,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 100,
+        "cogs": 50,
+        "profit": 50,
+        "net_profit": 50
+      },
+      "differences": {}
+    },
+    {
+      "id": "S02",
+      "description": "Paid sale then refund 2×20=40; stock +2, COGS -20",
+      "status": "PASS",
+      "expected": {
+        "qty": 17,
+        "value": 170,
+        "cash": 1060,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 60,
+        "cogs": 30,
+        "profit": 30,
+        "net_profit": 30
+      },
+      "actual": {
+        "qty": 17,
+        "value": 170,
+        "cash": 1060,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 60,
+        "cogs": 30,
+        "profit": 30,
+        "net_profit": 30
+      },
+      "differences": {}
+    },
+    {
+      "id": "S03",
+      "description": "Credit sale 100; no cash receipt",
+      "status": "PASS",
+      "expected": {
+        "qty": 15,
+        "value": 150,
+        "cash": 1000,
+        "customer_due": 100,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 100,
+        "cogs": 50,
+        "profit": 50,
+        "net_profit": 50
+      },
+      "actual": {
+        "qty": 15,
+        "value": 150,
+        "cash": 1000,
+        "customer_due": 100,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 100,
+        "cogs": 50,
+        "profit": 50,
+        "net_profit": 50
+      },
+      "differences": {}
+    },
+    {
+      "id": "S04",
+      "description": "100 - 40 - 20 = 40 receivable",
+      "status": "PASS",
+      "expected": {
+        "qty": 15,
+        "value": 150,
+        "cash": 1060,
+        "customer_due": 40,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 100,
+        "cogs": 50,
+        "profit": 50,
+        "net_profit": 50
+      },
+      "actual": {
+        "qty": 15,
+        "value": 150,
+        "cash": 1060,
+        "customer_due": 40,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 100,
+        "cogs": 50,
+        "profit": 50,
+        "net_profit": 50
+      },
+      "differences": {}
+    },
+    {
+      "id": "S05",
+      "description": "Editing a sale after multiple receipts must preserve dependency guard",
+      "status": "PASS",
+      "before": {
+        "qty": 15,
+        "value": 150,
+        "cash": 1060,
+        "customer_due": 40,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 100,
+        "cogs": 50,
+        "profit": 50,
+        "net_profit": 50
+      },
+      "after": {
+        "qty": 15,
+        "value": 150,
+        "cash": 1060,
+        "customer_due": 40,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 100,
+        "cogs": 50,
+        "profit": 50,
+        "net_profit": 50
+      },
+      "countsBefore": [
+        {
+          "table_name": "sales",
+          "count": 1
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 1
+        },
+        {
+          "table_name": "purchases",
+          "count": 0
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 0
+        },
+        {
+          "table_name": "returns",
+          "count": 0
+        },
+        {
+          "table_name": "return_lines",
+          "count": 0
+        },
+        {
+          "table_name": "payments",
+          "count": 2
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 2
+        },
+        {
+          "table_name": "party_bills",
+          "count": 1
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 0
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 2
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 2
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 1
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 0
+        },
+        {
+          "table_name": "audit_log",
+          "count": 4
+        }
+      ],
+      "countsAfter": [
+        {
+          "table_name": "sales",
+          "count": 1
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 1
+        },
+        {
+          "table_name": "purchases",
+          "count": 0
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 0
+        },
+        {
+          "table_name": "returns",
+          "count": 0
+        },
+        {
+          "table_name": "return_lines",
+          "count": 0
+        },
+        {
+          "table_name": "payments",
+          "count": 2
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 2
+        },
+        {
+          "table_name": "party_bills",
+          "count": 1
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 0
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 2
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 2
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 1
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 0
+        },
+        {
+          "table_name": "audit_log",
+          "count": 4
+        }
+      ],
+      "expected": {
+        "rejected": true,
+        "unchanged": true,
+        "unchanged_records": true
+      },
+      "actual": {
+        "rejected": true,
+        "unchanged": true,
+        "unchanged_records": true,
+        "error": "HAS_PAYMENTS: a payment has already been settled against this bill. Undo the payment first, then edit the bill."
+      },
+      "differences": {}
+    },
+    {
+      "id": "S06",
+      "description": "Cancel a bill with posted allocations: reject atomically",
+      "status": "PASS",
+      "before": {
+        "qty": 15,
+        "value": 150,
+        "cash": 1060,
+        "customer_due": 40,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 100,
+        "cogs": 50,
+        "profit": 50,
+        "net_profit": 50
+      },
+      "after": {
+        "qty": 15,
+        "value": 150,
+        "cash": 1060,
+        "customer_due": 40,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 100,
+        "cogs": 50,
+        "profit": 50,
+        "net_profit": 50
+      },
+      "countsBefore": [
+        {
+          "table_name": "sales",
+          "count": 1
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 1
+        },
+        {
+          "table_name": "purchases",
+          "count": 0
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 0
+        },
+        {
+          "table_name": "returns",
+          "count": 0
+        },
+        {
+          "table_name": "return_lines",
+          "count": 0
+        },
+        {
+          "table_name": "payments",
+          "count": 2
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 2
+        },
+        {
+          "table_name": "party_bills",
+          "count": 1
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 0
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 2
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 2
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 1
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 0
+        },
+        {
+          "table_name": "audit_log",
+          "count": 4
+        }
+      ],
+      "countsAfter": [
+        {
+          "table_name": "sales",
+          "count": 1
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 1
+        },
+        {
+          "table_name": "purchases",
+          "count": 0
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 0
+        },
+        {
+          "table_name": "returns",
+          "count": 0
+        },
+        {
+          "table_name": "return_lines",
+          "count": 0
+        },
+        {
+          "table_name": "payments",
+          "count": 2
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 2
+        },
+        {
+          "table_name": "party_bills",
+          "count": 1
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 0
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 2
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 2
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 1
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 0
+        },
+        {
+          "table_name": "audit_log",
+          "count": 4
+        }
+      ],
+      "expected": {
+        "rejected": true,
+        "unchanged": true,
+        "unchanged_records": true
+      },
+      "actual": {
+        "rejected": true,
+        "unchanged": true,
+        "unchanged_records": true,
+        "error": "HAS_PAYMENTS: undo allocated payments before cancelling this bill."
+      },
+      "differences": {}
+    },
+    {
+      "id": "S07",
+      "description": "Reverse receipt 20: cash -20, due +20",
+      "status": "PASS",
+      "expected": {
+        "qty": 15,
+        "value": 150,
+        "cash": 1040,
+        "customer_due": 60,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 100,
+        "cogs": 50,
+        "profit": 50,
+        "net_profit": 50
+      },
+      "actual": {
+        "qty": 15,
+        "value": 150,
+        "cash": 1040,
+        "customer_due": 60,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 100,
+        "cogs": 50,
+        "profit": 50,
+        "net_profit": 50
+      },
+      "differences": {}
+    },
+    {
+      "id": "S08",
+      "description": "Return credit 20 after receipt 40: 100 - 40 - 20 = 40 due",
+      "status": "PASS",
+      "expected": {
+        "qty": 16,
+        "value": 160,
+        "cash": 1040,
+        "customer_due": 40,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 80,
+        "cogs": 40,
+        "profit": 40,
+        "net_profit": 40
+      },
+      "actual": {
+        "qty": 16,
+        "value": 160,
+        "cash": 1040,
+        "customer_due": 40,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 80,
+        "cogs": 40,
+        "profit": 40,
+        "net_profit": 40
+      },
+      "differences": {}
+    },
+    {
+      "id": "S09",
+      "description": "Credit purchase 10×10=100",
+      "status": "PASS",
+      "expected": {
+        "qty": 10,
+        "value": 100,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 100,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "actual": {
+        "qty": 10,
+        "value": 100,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 100,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "differences": {}
+    },
+    {
+      "id": "S10",
+      "description": "Purchase return before payment: 100 - 20 = 80 payable",
+      "status": "PASS",
+      "expected": {
+        "qty": 8,
+        "value": 80,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 80,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "actual": {
+        "qty": 8,
+        "value": 80,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 80,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "differences": {}
+    },
+    {
+      "id": "S11",
+      "description": "10000 purchase; pay 6000: due 4000",
+      "status": "PASS",
+      "expected": {
+        "qty": 100,
+        "value": 10000,
+        "cash": 14000,
+        "customer_due": 0,
+        "supplier_due": 4000,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "actual": {
+        "qty": 100,
+        "value": 10000,
+        "cash": 14000,
+        "customer_due": 0,
+        "supplier_due": 4000,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "differences": {}
+    },
+    {
+      "id": "S12",
+      "description": "10000 - 6000 - 2000 = 2000 payable",
+      "status": "PASS",
+      "expected": {
+        "qty": 100,
+        "value": 10000,
+        "cash": 12000,
+        "customer_due": 0,
+        "supplier_due": 2000,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "actual": {
+        "qty": 100,
+        "value": 10000,
+        "cash": 12000,
+        "customer_due": 0,
+        "supplier_due": 2000,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "differences": {}
+    },
+    {
+      "id": "S13",
+      "description": "Editing purchase after supplier payment rejects without changing records",
+      "status": "PASS",
+      "before": {
+        "qty": 100,
+        "value": 10000,
+        "cash": 12000,
+        "customer_due": 0,
+        "supplier_due": 2000,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "after": {
+        "qty": 100,
+        "value": 10000,
+        "cash": 12000,
+        "customer_due": 0,
+        "supplier_due": 2000,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "countsBefore": [
+        {
+          "table_name": "sales",
+          "count": 0
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 0
+        },
+        {
+          "table_name": "purchases",
+          "count": 1
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 1
+        },
+        {
+          "table_name": "returns",
+          "count": 0
+        },
+        {
+          "table_name": "return_lines",
+          "count": 0
+        },
+        {
+          "table_name": "payments",
+          "count": 1
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 1
+        },
+        {
+          "table_name": "party_bills",
+          "count": 1
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 0
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 2
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 0
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 0
+        },
+        {
+          "table_name": "audit_log",
+          "count": 2
+        }
+      ],
+      "countsAfter": [
+        {
+          "table_name": "sales",
+          "count": 0
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 0
+        },
+        {
+          "table_name": "purchases",
+          "count": 1
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 1
+        },
+        {
+          "table_name": "returns",
+          "count": 0
+        },
+        {
+          "table_name": "return_lines",
+          "count": 0
+        },
+        {
+          "table_name": "payments",
+          "count": 1
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 1
+        },
+        {
+          "table_name": "party_bills",
+          "count": 1
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 0
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 2
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 0
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 0
+        },
+        {
+          "table_name": "audit_log",
+          "count": 2
+        }
+      ],
+      "expected": {
+        "rejected": true,
+        "unchanged": true,
+        "unchanged_records": true
+      },
+      "actual": {
+        "rejected": true,
+        "unchanged": true,
+        "unchanged_records": true,
+        "error": "HAS_PAYMENTS: a payment has already been settled against this bill. Undo the payment first, then edit the bill."
+      },
+      "differences": {}
+    },
+    {
+      "id": "S14",
+      "description": "Partial-paid purchase return 1000: remaining due 1000",
+      "status": "PASS",
+      "expected": {
+        "qty": 90,
+        "value": 9000,
+        "cash": 12000,
+        "customer_due": 0,
+        "supplier_due": 1000,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "actual": {
+        "qty": 90,
+        "value": 9000,
+        "cash": 12000,
+        "customer_due": 0,
+        "supplier_due": 1000,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "differences": {}
+    },
+    {
+      "id": "S15",
+      "description": "Correcting bill with both return and payment rejects atomically",
+      "status": "PASS",
+      "before": {
+        "qty": 90,
+        "value": 9000,
+        "cash": 12000,
+        "customer_due": 0,
+        "supplier_due": 1000,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "after": {
+        "qty": 90,
+        "value": 9000,
+        "cash": 12000,
+        "customer_due": 0,
+        "supplier_due": 1000,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "countsBefore": [
+        {
+          "table_name": "sales",
+          "count": 0
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 0
+        },
+        {
+          "table_name": "purchases",
+          "count": 1
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 1
+        },
+        {
+          "table_name": "returns",
+          "count": 1
+        },
+        {
+          "table_name": "return_lines",
+          "count": 1
+        },
+        {
+          "table_name": "payments",
+          "count": 1
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 1
+        },
+        {
+          "table_name": "party_bills",
+          "count": 2
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 1
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 2
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 2
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 1
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 0
+        },
+        {
+          "table_name": "audit_log",
+          "count": 3
+        }
+      ],
+      "countsAfter": [
+        {
+          "table_name": "sales",
+          "count": 0
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 0
+        },
+        {
+          "table_name": "purchases",
+          "count": 1
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 1
+        },
+        {
+          "table_name": "returns",
+          "count": 1
+        },
+        {
+          "table_name": "return_lines",
+          "count": 1
+        },
+        {
+          "table_name": "payments",
+          "count": 1
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 1
+        },
+        {
+          "table_name": "party_bills",
+          "count": 2
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 1
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 2
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 2
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 1
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 0
+        },
+        {
+          "table_name": "audit_log",
+          "count": 3
+        }
+      ],
+      "expected": {
+        "rejected": true,
+        "unchanged": true,
+        "unchanged_records": true
+      },
+      "actual": {
+        "rejected": true,
+        "unchanged": true,
+        "unchanged_records": true,
+        "error": "HAS_RETURNS: a return has already been filed against this bill. Undo the return first, then edit the bill."
+      },
+      "differences": {}
+    },
+    {
+      "id": "S16",
+      "description": "Edit posted sale 5×20 to 4×25: revenue100, COGS40",
+      "status": "PASS",
+      "expected": {
+        "qty": 16,
+        "value": 160,
+        "cash": 1000,
+        "customer_due": 100,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 100,
+        "cogs": 40,
+        "profit": 60,
+        "net_profit": 60
+      },
+      "actual": {
+        "qty": 16,
+        "value": 160,
+        "cash": 1000,
+        "customer_due": 100,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 100,
+        "cogs": 40,
+        "profit": 60,
+        "net_profit": 60
+      },
+      "differences": {}
+    },
+    {
+      "id": "S17",
+      "description": "Cancel replacement sale: restore full stock and balance",
+      "status": "PASS",
+      "expected": {
+        "qty": 20,
+        "value": 200,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "actual": {
+        "qty": 20,
+        "value": 200,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "differences": {}
+    },
+    {
+      "id": "S18",
+      "description": "Second line exceeds stock after first consumes 2 units; entire sale rolls back",
+      "status": "PASS",
+      "before": {
+        "qty": 20,
+        "value": 200,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "after": {
+        "qty": 20,
+        "value": 200,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "countsBefore": [
+        {
+          "table_name": "sales",
+          "count": 0
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 0
+        },
+        {
+          "table_name": "purchases",
+          "count": 0
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 0
+        },
+        {
+          "table_name": "returns",
+          "count": 0
+        },
+        {
+          "table_name": "return_lines",
+          "count": 0
+        },
+        {
+          "table_name": "payments",
+          "count": 0
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 0
+        },
+        {
+          "table_name": "party_bills",
+          "count": 0
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 0
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 0
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 0
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 0
+        },
+        {
+          "table_name": "audit_log",
+          "count": 1
+        }
+      ],
+      "countsAfter": [
+        {
+          "table_name": "sales",
+          "count": 0
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 0
+        },
+        {
+          "table_name": "purchases",
+          "count": 0
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 0
+        },
+        {
+          "table_name": "returns",
+          "count": 0
+        },
+        {
+          "table_name": "return_lines",
+          "count": 0
+        },
+        {
+          "table_name": "payments",
+          "count": 0
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 0
+        },
+        {
+          "table_name": "party_bills",
+          "count": 0
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 0
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 0
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 0
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 0
+        },
+        {
+          "table_name": "audit_log",
+          "count": 1
+        }
+      ],
+      "expected": {
+        "rejected": true,
+        "unchanged": true,
+        "unchanged_records": true
+      },
+      "actual": {
+        "rejected": true,
+        "unchanged": true,
+        "unchanged_records": true,
+        "error": "INSUFFICIENT_STOCK: \"Audit product\" is short by 82.000. Enter the missing purchase or opening stock first."
+      },
+      "differences": {}
+    },
+    {
+      "id": "S19",
+      "description": "Hard delete parent with line children must reject",
+      "status": "PASS",
+      "before": {
+        "qty": 20,
+        "value": 200,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "after": {
+        "qty": 20,
+        "value": 200,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "countsBefore": [
+        {
+          "table_name": "sales",
+          "count": 0
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 0
+        },
+        {
+          "table_name": "purchases",
+          "count": 0
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 0
+        },
+        {
+          "table_name": "returns",
+          "count": 0
+        },
+        {
+          "table_name": "return_lines",
+          "count": 0
+        },
+        {
+          "table_name": "payments",
+          "count": 0
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 0
+        },
+        {
+          "table_name": "party_bills",
+          "count": 0
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 0
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 0
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 0
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 0
+        },
+        {
+          "table_name": "audit_log",
+          "count": 1
+        }
+      ],
+      "countsAfter": [
+        {
+          "table_name": "sales",
+          "count": 0
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 0
+        },
+        {
+          "table_name": "purchases",
+          "count": 0
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 0
+        },
+        {
+          "table_name": "returns",
+          "count": 0
+        },
+        {
+          "table_name": "return_lines",
+          "count": 0
+        },
+        {
+          "table_name": "payments",
+          "count": 0
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 0
+        },
+        {
+          "table_name": "party_bills",
+          "count": 0
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 0
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 0
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 0
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 0
+        },
+        {
+          "table_name": "audit_log",
+          "count": 1
+        }
+      ],
+      "expected": {
+        "rejected": true,
+        "unchanged": true,
+        "unchanged_records": true
+      },
+      "actual": {
+        "rejected": true,
+        "unchanged": true,
+        "unchanged_records": true,
+        "error": "DELETE_FORBIDDEN: sales is a posted document and cannot be deleted. Post a reversal instead."
+      },
+      "differences": {}
+    },
+    {
+      "id": "S20",
+      "description": "Sequential retry with same key creates one document",
+      "status": "PASS",
+      "expected": {
+        "same_document": true,
+        "qty": 18,
+        "customer_due": 40
+      },
+      "actual": {
+        "same_document": true,
+        "qty": 18,
+        "value": 180,
+        "cash": 1000,
+        "customer_due": 40,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 40,
+        "cogs": 20,
+        "profit": 20,
+        "net_profit": 20
+      },
+      "differences": {}
+    },
+    {
+      "id": "S21",
+      "description": "Sale profit50 - damage20 - expense7 = net23",
+      "status": "PASS",
+      "expected": {
+        "qty": 13,
+        "value": 130,
+        "cash": 1093,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 100,
+        "cogs": 50,
+        "profit": 30,
+        "net_profit": 23
+      },
+      "actual": {
+        "qty": 13,
+        "value": 130,
+        "cash": 1093,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 100,
+        "cogs": 50,
+        "profit": 30,
+        "net_profit": 23
+      },
+      "differences": {}
+    },
+    {
+      "id": "S22",
+      "description": "Multiple returns:5 sold - 2 - 1 =2 retained; receivable40",
+      "status": "PASS",
+      "expected": {
+        "qty": 18,
+        "value": 180,
+        "cash": 1000,
+        "customer_due": 40,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 40,
+        "cogs": 20,
+        "profit": 20,
+        "net_profit": 20
+      },
+      "actual": {
+        "qty": 18,
+        "value": 180,
+        "cash": 1000,
+        "customer_due": 40,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 40,
+        "cogs": 20,
+        "profit": 20,
+        "net_profit": 20
+      },
+      "differences": {}
+    },
+    {
+      "id": "S23",
+      "description": "Reverse last return: stock -1, receivable +20",
+      "status": "PASS",
+      "expected": {
+        "qty": 17,
+        "value": 170,
+        "cash": 1000,
+        "customer_due": 60,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 60,
+        "cogs": 30,
+        "profit": 30,
+        "net_profit": 30
+      },
+      "actual": {
+        "qty": 17,
+        "value": 170,
+        "cash": 1000,
+        "customer_due": 60,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 60,
+        "cogs": 30,
+        "profit": 30,
+        "net_profit": 30
+      },
+      "differences": {}
+    },
+    {
+      "id": "S24",
+      "description": "Cumulative return may not exceed original quantity5",
+      "status": "PASS",
+      "before": {
+        "qty": 17,
+        "value": 170,
+        "cash": 1000,
+        "customer_due": 60,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 60,
+        "cogs": 30,
+        "profit": 30,
+        "net_profit": 30
+      },
+      "after": {
+        "qty": 17,
+        "value": 170,
+        "cash": 1000,
+        "customer_due": 60,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 60,
+        "cogs": 30,
+        "profit": 30,
+        "net_profit": 30
+      },
+      "countsBefore": [
+        {
+          "table_name": "sales",
+          "count": 1
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 1
+        },
+        {
+          "table_name": "purchases",
+          "count": 0
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 0
+        },
+        {
+          "table_name": "returns",
+          "count": 2
+        },
+        {
+          "table_name": "return_lines",
+          "count": 2
+        },
+        {
+          "table_name": "payments",
+          "count": 0
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 0
+        },
+        {
+          "table_name": "party_bills",
+          "count": 3
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 1
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 0
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 5
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 3
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 1
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 1
+        },
+        {
+          "table_name": "audit_log",
+          "count": 5
+        }
+      ],
+      "countsAfter": [
+        {
+          "table_name": "sales",
+          "count": 1
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 1
+        },
+        {
+          "table_name": "purchases",
+          "count": 0
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 0
+        },
+        {
+          "table_name": "returns",
+          "count": 2
+        },
+        {
+          "table_name": "return_lines",
+          "count": 2
+        },
+        {
+          "table_name": "payments",
+          "count": 0
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 0
+        },
+        {
+          "table_name": "party_bills",
+          "count": 3
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 1
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 0
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 5
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 3
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 1
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 1
+        },
+        {
+          "table_name": "audit_log",
+          "count": 5
+        }
+      ],
+      "expected": {
+        "rejected": true,
+        "unchanged": true,
+        "unchanged_records": true
+      },
+      "actual": {
+        "rejected": true,
+        "unchanged": true,
+        "unchanged_records": true,
+        "error": "RETURN_EXCEEDS_ORIGINAL: 2.000 already returned of 5.000 sold; cannot return a further 4.000."
+      },
+      "differences": {}
+    },
+    {
+      "id": "S25",
+      "description": "Remove 3×30 line from posted invoice; keep 2×20",
+      "status": "PASS",
+      "expected": {
+        "qty": 18,
+        "value": 180,
+        "cash": 1000,
+        "customer_due": 40,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 40,
+        "cogs": 20,
+        "profit": 20,
+        "net_profit": 20
+      },
+      "actual": {
+        "qty": 18,
+        "value": 180,
+        "cash": 1000,
+        "customer_due": 40,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 40,
+        "cogs": 20,
+        "profit": 20,
+        "net_profit": 20
+      },
+      "differences": {}
+    },
+    {
+      "id": "S26",
+      "description": "5×20 - line discount10 - bill discount5 =85",
+      "status": "PASS",
+      "expected": {
+        "qty": 15,
+        "value": 150,
+        "cash": 1000,
+        "customer_due": 85,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 85,
+        "cogs": 50,
+        "profit": 35,
+        "net_profit": 35
+      },
+      "actual": {
+        "qty": 15,
+        "value": 150,
+        "cash": 1000,
+        "customer_due": 85,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 85,
+        "cogs": 50,
+        "profit": 35,
+        "net_profit": 35
+      },
+      "differences": {}
+    },
+    {
+      "id": "S27",
+      "description": "Full return credits exactly85 after both discounts",
+      "status": "PASS",
+      "expected": {
+        "qty": 20,
+        "value": 200,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "actual": {
+        "qty": 20,
+        "value": 200,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "differences": {}
+    },
+    {
+      "id": "S28",
+      "description": "Goods100-discount10=90; freight20; cash40+20; supplier due50; stock cost110",
+      "status": "PASS",
+      "expected": {
+        "qty": 10,
+        "value": 110,
+        "cash": 940,
+        "customer_due": 0,
+        "supplier_due": 50,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "actual": {
+        "qty": 10,
+        "value": 110,
+        "cash": 940,
+        "customer_due": 0,
+        "supplier_due": 50,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "differences": {}
+    },
+    {
+      "id": "S29",
+      "description": "FIFO:20×10 + 5×30 =COGS350; 5×30 stock remains",
+      "status": "PASS",
+      "expected": {
+        "qty": 5,
+        "value": 150,
+        "cash": 2000,
+        "customer_due": 0,
+        "supplier_due": 300,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 1000,
+        "cogs": 350,
+        "profit": 650,
+        "net_profit": 650
+      },
+      "actual": {
+        "qty": 5,
+        "value": 150,
+        "cash": 2000,
+        "customer_due": 0,
+        "supplier_due": 300,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 1000,
+        "cogs": 350,
+        "profit": 650,
+        "net_profit": 650
+      },
+      "differences": {}
+    },
+    {
+      "id": "S30",
+      "description": "26th return must not reduce payable or inventory on25th",
+      "status": "PASS",
+      "expected": {
+        "due": 100,
+        "value": 100
+      },
+      "actual": {
+        "due": "100.00",
+        "value": "100.00"
+      },
+      "differences": {}
+    },
+    {
+      "id": "S31",
+      "description": "API quantity0.125: revenue2.50, COGS1.25",
+      "status": "PASS",
+      "expected": {
+        "qty": 19.875,
+        "value": 198.75,
+        "cash": 1000,
+        "customer_due": 2.5,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 2.5,
+        "cogs": 1.25,
+        "profit": 1.25,
+        "net_profit": 1.25
+      },
+      "actual": {
+        "qty": 19.875,
+        "value": 198.75,
+        "cash": 1000,
+        "customer_due": 2.5,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 2.5,
+        "cogs": 1.25,
+        "profit": 1.25,
+        "net_profit": 1.25
+      },
+      "differences": {}
+    },
+    {
+      "id": "S32",
+      "description": "Fractional full return restores all balances",
+      "status": "PASS",
+      "expected": {
+        "qty": 20,
+        "value": 200,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "actual": {
+        "qty": 20,
+        "value": 200,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "differences": {}
+    },
+    {
+      "id": "S33",
+      "description": "One receipt70 settles invoice40 plus30 of invoice60",
+      "status": "PASS",
+      "expected": {
+        "due": 30,
+        "allocations": "30.00,40.00"
+      },
+      "actual": {
+        "due": 30,
+        "allocations": "30.00,40.00"
+      },
+      "differences": {}
+    },
+    {
+      "id": "S34",
+      "description": "Correct receipt70 to50: due50, cash1050",
+      "status": "PASS",
+      "expected": {
+        "qty": 15,
+        "value": 150,
+        "cash": 1050,
+        "customer_due": 50,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 100,
+        "cogs": 50,
+        "profit": 50,
+        "net_profit": 50
+      },
+      "actual": {
+        "qty": 15,
+        "value": 150,
+        "cash": 1050,
+        "customer_due": 50,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 100,
+        "cogs": 50,
+        "profit": 50,
+        "net_profit": 50
+      },
+      "differences": {}
+    },
+    {
+      "id": "S35",
+      "description": "Refund30 on a20 return must reject atomically",
+      "status": "PASS",
+      "before": {
+        "qty": 18,
+        "value": 180,
+        "cash": 1040,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 40,
+        "cogs": 20,
+        "profit": 20,
+        "net_profit": 20
+      },
+      "after": {
+        "qty": 18,
+        "value": 180,
+        "cash": 1040,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 40,
+        "cogs": 20,
+        "profit": 20,
+        "net_profit": 20
+      },
+      "countsBefore": [
+        {
+          "table_name": "sales",
+          "count": 1
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 1
+        },
+        {
+          "table_name": "purchases",
+          "count": 0
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 0
+        },
+        {
+          "table_name": "returns",
+          "count": 0
+        },
+        {
+          "table_name": "return_lines",
+          "count": 0
+        },
+        {
+          "table_name": "payments",
+          "count": 0
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 0
+        },
+        {
+          "table_name": "party_bills",
+          "count": 0
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 0
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 1
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 2
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 1
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 0
+        },
+        {
+          "table_name": "audit_log",
+          "count": 2
+        }
+      ],
+      "countsAfter": [
+        {
+          "table_name": "sales",
+          "count": 1
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 1
+        },
+        {
+          "table_name": "purchases",
+          "count": 0
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 0
+        },
+        {
+          "table_name": "returns",
+          "count": 0
+        },
+        {
+          "table_name": "return_lines",
+          "count": 0
+        },
+        {
+          "table_name": "payments",
+          "count": 0
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 0
+        },
+        {
+          "table_name": "party_bills",
+          "count": 0
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 0
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 1
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 2
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 1
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 0
+        },
+        {
+          "table_name": "audit_log",
+          "count": 2
+        }
+      ],
+      "expected": {
+        "rejected": true,
+        "unchanged": true,
+        "unchanged_records": true
+      },
+      "actual": {
+        "rejected": true,
+        "unchanged": true,
+        "unchanged_records": true,
+        "error": "REFUND_EXCEEDS_RETURN: cash refund exceeds the historical return amount."
+      },
+      "differences": {}
+    },
+    {
+      "id": "G01",
+      "description": "Negative cash_paid must reject, not inflate customer debt",
+      "status": "FAIL",
+      "before": {
+        "qty": 20,
+        "value": 200,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "after": {
+        "qty": 15,
+        "value": 150,
+        "cash": 1000,
+        "customer_due": 110,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 100,
+        "cogs": 50,
+        "profit": 50,
+        "net_profit": 50
+      },
+      "countsBefore": [
+        {
+          "table_name": "sales",
+          "count": 0
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 0
+        },
+        {
+          "table_name": "purchases",
+          "count": 0
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 0
+        },
+        {
+          "table_name": "returns",
+          "count": 0
+        },
+        {
+          "table_name": "return_lines",
+          "count": 0
+        },
+        {
+          "table_name": "payments",
+          "count": 0
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 0
+        },
+        {
+          "table_name": "party_bills",
+          "count": 0
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 0
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 0
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 0
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 0
+        },
+        {
+          "table_name": "audit_log",
+          "count": 1
+        }
+      ],
+      "countsAfter": [
+        {
+          "table_name": "sales",
+          "count": 1
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 1
+        },
+        {
+          "table_name": "purchases",
+          "count": 0
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 0
+        },
+        {
+          "table_name": "returns",
+          "count": 0
+        },
+        {
+          "table_name": "return_lines",
+          "count": 0
+        },
+        {
+          "table_name": "payments",
+          "count": 0
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 0
+        },
+        {
+          "table_name": "party_bills",
+          "count": 1
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 0
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 0
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 2
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 1
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 0
+        },
+        {
+          "table_name": "audit_log",
+          "count": 2
+        }
+      ],
+      "expected": {
+        "rejected": true,
+        "unchanged": true,
+        "unchanged_records": true
+      },
+      "actual": {
+        "rejected": false,
+        "unchanged": false,
+        "unchanged_records": false,
+        "error": ""
+      },
+      "differences": {
+        "rejected": {
+          "expected": true,
+          "actual": false
+        },
+        "unchanged": {
+          "expected": true,
+          "actual": false
+        },
+        "unchanged_records": {
+          "expected": true,
+          "actual": false
+        }
+      }
+    },
+    {
+      "id": "G02",
+      "description": "Negative cash_paid must reject, not inflate supplier debt",
+      "status": "FAIL",
+      "before": {
+        "qty": 0,
+        "value": 0,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "after": {
+        "qty": 10,
+        "value": 100,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 110,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "countsBefore": [
+        {
+          "table_name": "sales",
+          "count": 0
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 0
+        },
+        {
+          "table_name": "purchases",
+          "count": 0
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 0
+        },
+        {
+          "table_name": "returns",
+          "count": 0
+        },
+        {
+          "table_name": "return_lines",
+          "count": 0
+        },
+        {
+          "table_name": "payments",
+          "count": 0
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 0
+        },
+        {
+          "table_name": "party_bills",
+          "count": 0
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 0
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 0
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 0
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 0
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 0
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 0
+        },
+        {
+          "table_name": "audit_log",
+          "count": 0
+        }
+      ],
+      "countsAfter": [
+        {
+          "table_name": "sales",
+          "count": 0
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 0
+        },
+        {
+          "table_name": "purchases",
+          "count": 1
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 1
+        },
+        {
+          "table_name": "returns",
+          "count": 0
+        },
+        {
+          "table_name": "return_lines",
+          "count": 0
+        },
+        {
+          "table_name": "payments",
+          "count": 0
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 0
+        },
+        {
+          "table_name": "party_bills",
+          "count": 1
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 0
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 0
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 0
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 0
+        },
+        {
+          "table_name": "audit_log",
+          "count": 1
+        }
+      ],
+      "expected": {
+        "rejected": true,
+        "unchanged": true,
+        "unchanged_records": true
+      },
+      "actual": {
+        "rejected": false,
+        "unchanged": false,
+        "unchanged_records": false,
+        "error": ""
+      },
+      "differences": {
+        "rejected": {
+          "expected": true,
+          "actual": false
+        },
+        "unchanged": {
+          "expected": true,
+          "actual": false
+        },
+        "unchanged_records": {
+          "expected": true,
+          "actual": false
+        }
+      }
+    },
+    {
+      "id": "G03",
+      "description": "Viewer must not post a financial transaction",
+      "status": "FAIL",
+      "before": {
+        "qty": 20,
+        "value": 200,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "after": {
+        "qty": 19,
+        "value": 190,
+        "cash": 1020,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 20,
+        "cogs": 10,
+        "profit": 10,
+        "net_profit": 10
+      },
+      "countsBefore": [
+        {
+          "table_name": "sales",
+          "count": 0
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 0
+        },
+        {
+          "table_name": "purchases",
+          "count": 0
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 0
+        },
+        {
+          "table_name": "returns",
+          "count": 0
+        },
+        {
+          "table_name": "return_lines",
+          "count": 0
+        },
+        {
+          "table_name": "payments",
+          "count": 0
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 0
+        },
+        {
+          "table_name": "party_bills",
+          "count": 0
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 0
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 0
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 0
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 0
+        },
+        {
+          "table_name": "audit_log",
+          "count": 1
+        }
+      ],
+      "countsAfter": [
+        {
+          "table_name": "sales",
+          "count": 1
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 1
+        },
+        {
+          "table_name": "purchases",
+          "count": 0
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 0
+        },
+        {
+          "table_name": "returns",
+          "count": 0
+        },
+        {
+          "table_name": "return_lines",
+          "count": 0
+        },
+        {
+          "table_name": "payments",
+          "count": 0
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 0
+        },
+        {
+          "table_name": "party_bills",
+          "count": 0
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 0
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 1
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 2
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 1
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 0
+        },
+        {
+          "table_name": "audit_log",
+          "count": 2
+        }
+      ],
+      "expected": {
+        "rejected": true,
+        "unchanged": true,
+        "unchanged_records": true
+      },
+      "actual": {
+        "rejected": false,
+        "unchanged": false,
+        "unchanged_records": false,
+        "error": ""
+      },
+      "differences": {
+        "rejected": {
+          "expected": true,
+          "actual": false
+        },
+        "unchanged": {
+          "expected": true,
+          "actual": false
+        },
+        "unchanged_records": {
+          "expected": true,
+          "actual": false
+        }
+      }
+    },
+    {
+      "id": "G04",
+      "description": "Cash account from an inaccessible shop must reject",
+      "status": "FAIL",
+      "before": {
+        "qty": 20,
+        "value": 200,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "after": {
+        "qty": 19,
+        "value": 190,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 0,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 20,
+        "cogs": 10,
+        "profit": 10,
+        "net_profit": 10
+      },
+      "countsBefore": [
+        {
+          "table_name": "sales",
+          "count": 0
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 0
+        },
+        {
+          "table_name": "purchases",
+          "count": 0
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 0
+        },
+        {
+          "table_name": "returns",
+          "count": 0
+        },
+        {
+          "table_name": "return_lines",
+          "count": 0
+        },
+        {
+          "table_name": "payments",
+          "count": 0
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 0
+        },
+        {
+          "table_name": "party_bills",
+          "count": 0
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 0
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 0
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 0
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 0
+        },
+        {
+          "table_name": "audit_log",
+          "count": 1
+        }
+      ],
+      "countsAfter": [
+        {
+          "table_name": "sales",
+          "count": 1
+        },
+        {
+          "table_name": "sale_lines",
+          "count": 1
+        },
+        {
+          "table_name": "purchases",
+          "count": 0
+        },
+        {
+          "table_name": "purchase_lines",
+          "count": 0
+        },
+        {
+          "table_name": "returns",
+          "count": 0
+        },
+        {
+          "table_name": "return_lines",
+          "count": 0
+        },
+        {
+          "table_name": "payments",
+          "count": 0
+        },
+        {
+          "table_name": "payment_allocations",
+          "count": 0
+        },
+        {
+          "table_name": "party_bills",
+          "count": 0
+        },
+        {
+          "table_name": "party_bill_offsets",
+          "count": 0
+        },
+        {
+          "table_name": "cash_ledger",
+          "count": 1
+        },
+        {
+          "table_name": "inventory_movements",
+          "count": 2
+        },
+        {
+          "table_name": "stock_lots",
+          "count": 1
+        },
+        {
+          "table_name": "stock_lot_consumption",
+          "count": 1
+        },
+        {
+          "table_name": "document_edits",
+          "count": 0
+        },
+        {
+          "table_name": "document_reversals",
+          "count": 0
+        },
+        {
+          "table_name": "audit_log",
+          "count": 2
+        }
+      ],
+      "expected": {
+        "rejected": true,
+        "unchanged": true,
+        "unchanged_records": true
+      },
+      "actual": {
+        "rejected": false,
+        "unchanged": false,
+        "unchanged_records": false,
+        "error": ""
+      },
+      "differences": {
+        "rejected": {
+          "expected": true,
+          "actual": false
+        },
+        "unchanged": {
+          "expected": true,
+          "actual": false
+        },
+        "unchanged_records": {
+          "expected": true,
+          "actual": false
+        }
+      }
+    },
+    {
+      "id": "G04b",
+      "description": "No cross-shop cash ledger/account relation",
+      "status": "FAIL",
+      "expected": {
+        "crossed": 0
+      },
+      "actual": {
+        "crossed": 1
+      },
+      "differences": {
+        "crossed": {
+          "expected": 0,
+          "actual": 1,
+          "difference": 1
+        }
+      }
+    },
+    {
+      "id": "G05",
+      "description": "Three 1.00 sale lines less 0.01 header discount: item revenues must total 2.99",
+      "status": "FAIL",
+      "expected": {
+        "product_revenue": 2.99,
+        "invoice_revenue": 2.99
+      },
+      "actual": {
+        "product_revenue": 3,
+        "invoice_revenue": 2.99
+      },
+      "differences": {
+        "product_revenue": {
+          "expected": 2.99,
+          "actual": 3,
+          "difference": 0.01
+        }
+      }
+    },
+    {
+      "id": "G06",
+      "description": "Three 1.00 purchase lines less 0.01 discount: lot value2.99",
+      "status": "FAIL",
+      "expected": {
+        "qty": 3,
+        "value": 2.99,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 2.99,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "actual": {
+        "qty": 3,
+        "value": 3,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 2.99,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "differences": {
+        "value": {
+          "expected": 2.99,
+          "actual": 3,
+          "difference": 0.01
+        }
+      }
+    },
+    {
+      "id": "G07",
+      "description": "300×1 - 200 discount = inventory cost100",
+      "status": "FAIL",
+      "expected": {
+        "qty": 300,
+        "value": 100,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 100,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "actual": {
+        "qty": 300,
+        "value": 99.99,
+        "cash": 1000,
+        "customer_due": 0,
+        "supplier_due": 100,
+        "customer_refund": 0,
+        "supplier_credit": 0,
+        "revenue": 0,
+        "cogs": 0,
+        "profit": 0,
+        "net_profit": 0
+      },
+      "differences": {
+        "value": {
+          "expected": 100,
+          "actual": 99.99,
+          "difference": -0.01
+        }
+      }
+    },
+    {
+      "id": "G08",
+      "description": "Customer advance50 increases cash50 and liability50; worth stays1000",
+      "status": "FAIL",
+      "expected": {
+        "cash": 1050,
+        "unallocated": 50,
+        "business_worth": 1000
+      },
+      "actual": {
+        "cash": 1050,
+        "unallocated": 50,
+        "business_worth": 1050
+      },
+      "differences": {
+        "business_worth": {
+          "expected": 1000,
+          "actual": 1050,
+          "difference": 50
+        }
+      }
+    },
+    {
+      "id": "G09",
+      "description": "Backup must retain return settlement relationship",
+      "status": "FAIL",
+      "expected": {
+        "exported_offsets": 1
+      },
+      "actual": {
+        "source_offsets": 1,
+        "exported_offsets": 0
+      },
+      "differences": {
+        "exported_offsets": {
+          "expected": 1,
+          "actual": 0,
+          "difference": -1
+        }
+      }
+    },
+    {
+      "id": "G10",
+      "description": "An exported ordinary trading backup must restore into an empty shop",
+      "status": "FAIL",
+      "expected": {
+        "restored": true
+      },
+      "actual": {
+        "restored": false,
+        "error": "invalid input syntax for type uuid: \"31\""
+      },
+      "differences": {
+        "restored": {
+          "expected": true,
+          "actual": false
+        }
+      }
+    },
+    {
+      "id": "UI01",
+      "description": "Purchase report:10 received - 2 returned = 8 units, 100 - 20 =80",
+      "status": "FAIL",
+      "input": {
+        "txns": [
+          {
+            "id": "p",
+            "productId": "item",
+            "type": "purchase",
+            "qty": 10,
+            "total": 100,
+            "grossAmount": 100,
+            "billId": "b",
+            "docBillDiscount": 0
+          }
+        ],
+        "purchRetTxnsAll": [
+          {
+            "id": "r",
+            "productId": "item",
+            "type": "return",
+            "returnType": "purchase-return",
+            "qty": 2,
+            "total": 20,
+            "linkedTxId": "p"
+          }
+        ],
+        "purchTxQ": ""
+      },
+      "expected": {
+        "qty": 8,
+        "spend": 80,
+        "net_total": 80
+      },
+      "actual": {
+        "qty": 10,
+        "spend": 100,
+        "net_total": 100
+      },
+      "differences": {
+        "qty": {
+          "expected": 8,
+          "actual": 10,
+          "difference": 2
+        },
+        "spend": {
+          "expected": 80,
+          "actual": 100,
+          "difference": 20
+        },
+        "net_total": {
+          "expected": 80,
+          "actual": 100,
+          "difference": 20
+        }
+      }
+    },
+    {
+      "id": "UI02",
+      "description": "Purchase report header discount:100 - 10 =90",
+      "status": "FAIL",
+      "input": {
+        "txns": [
+          {
+            "id": "p",
+            "productId": "item",
+            "type": "purchase",
+            "qty": 10,
+            "total": 100,
+            "grossAmount": 100,
+            "billId": "b",
+            "docBillDiscount": 10
+          }
+        ],
+        "purchRetTxnsAll": [],
+        "purchTxQ": ""
+      },
+      "expected": {
+        "net_total": 90
+      },
+      "actual": {
+        "net_total": 100
+      },
+      "differences": {
+        "net_total": {
+          "expected": 90,
+          "actual": 100,
+          "difference": 10
+        }
+      }
+    },
+    {
+      "id": "UI03",
+      "description": "Scheduled online backup must use a format accepted by its own restore",
+      "status": "FAIL",
+      "expected": {
+        "route": "server_restore"
+      },
+      "actual": {
+        "route": "legacy_rejected",
+        "version": 1,
+        "format_version": null
+      },
+      "differences": {
+        "route": {
+          "expected": "server_restore",
+          "actual": "legacy_rejected"
+        }
+      }
+    },
+    {
+      "id": "G11",
+      "description": "Account sum1000 cash +500 bank =1500; shop snapshot must retain both openings",
+      "status": "FAIL",
+      "expected": {
+        "account_sum": 1500,
+        "snapshot": 1500
+      },
+      "actual": {
+        "account_sum": 1500,
+        "snapshot": 1000
+      },
+      "differences": {
+        "snapshot": {
+          "expected": 1500,
+          "actual": 1000,
+          "difference": -500
+        }
+      }
+    },
+    {
+      "id": "G12",
+      "description": "A nonmember retry must not receive another shop cached transaction result",
+      "status": "FAIL",
+      "expected": {
+        "refused": true
+      },
+      "actual": {
+        "refused": false,
+        "leaked": {
+          "ok": true,
+          "cogs": 10,
+          "sale_id": "3fd35fe5-9da4-4247-abcb-f1c33af94666",
+          "net_total": 20,
+          "invoice_no": "INV-2026-000001",
+          "gross_profit": 10
+        }
+      },
+      "differences": {
+        "refused": {
+          "expected": true,
+          "actual": false
+        }
+      }
+    }
+  ]
+}

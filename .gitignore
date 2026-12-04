@@ -28,3 +28,5 @@ Thumbs.db
 
 # Customer backups handed over for import — real shop data, not ours to keep in git.
 import-data/
+
+qa_output/.env.qa

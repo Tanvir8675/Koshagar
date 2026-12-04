@@ -51,10 +51,12 @@
 // fetchProductSales() answers that for a period, and the report's breakdowns
 // are built from it.
 //
-// STILL TO MOVE
-// Nothing of substance. What is left in calc/financial.js is the checking copy
-// of arithmetic the database now owns, plus the presentation-shaped work that
-// belongs in the browser: sorting, filtering, badges and grouping.
+// AUTHORITY MIGRATION STATUS
+// Sales/Ledger report headline totals now require complete database responses;
+// they do not display local fallback while those responses are unavailable.
+// Other consumers, including Purchase reports and some dashboard breakdowns,
+// still need an authority audit. Do not infer that all frontend arithmetic is
+// merely presentation from this module's existence.
 window.KoshTotals = (function () {
   // Keyed by shop and date range. Cleared on every load, because the numbers
   // are only true for the rows that were loaded with them.
@@ -64,6 +66,8 @@ window.KoshTotals = (function () {
   let _snaps = new Map();
   // What was earned over a period. A flow like cash, so keyed by a range.
   let _profits = new Map();
+  let _purchases = new Map();
+  let _purchaseBreakdowns = new Map();
   // Stock as it stands now, per product. Not keyed by date: the stock screen
   // asks about today and nothing else.
   let _stock = null;
@@ -75,10 +79,16 @@ window.KoshTotals = (function () {
   // other flows.
   let _prodSales = new Map();
   let _lastCompare = null;
+  let _generation = 0;
+  const requestStamp = () => ({ generation: _generation, shop: window.ACTIVE_SHOP_ID });
+  const isCurrent = (stamp) => stamp.generation === _generation && stamp.shop === window.ACTIVE_SHOP_ID;
 
   const key = (from, to) => `${window.ACTIVE_SHOP_ID || ''}|${from}|${to}`;
 
   function forget() {
+    _purchases.clear();
+    _purchaseBreakdowns.clear();
+    _generation++;
     _cache = new Map();
     _snaps = new Map();
     _profits = new Map();
@@ -93,6 +103,7 @@ window.KoshTotals = (function () {
   // the screens from rendering - what is on them today is the browser's own
   // arithmetic, which does not need this call at all.
   async function fetchRange(from, to) {
+    const stamp = requestStamp();
     if (!window.KoshApi || !window.ACTIVE_SHOP_ID) return null;
     const k = key(from, to);
     if (_cache.has(k)) return _cache.get(k);
@@ -102,13 +113,14 @@ window.KoshTotals = (function () {
       });
       // A set-returning function comes back as an array of one row.
       const row = Array.isArray(rows) ? rows[0] : rows;
+      if (!isCurrent(stamp)) return null;
       _cache.set(k, row || null);
       return row || null;
     } catch (e) {
       // The most likely cause by far is that 39_cash_summary.sql has not been
       // run on this database yet. Said once, plainly, not as a red error.
       console.info('Server cash summary unavailable:', e && e.message ? e.message : e);
-      _cache.set(k, null);
+      if (isCurrent(stamp)) _cache.set(k, null);
       return null;
     }
   }
@@ -160,6 +172,7 @@ window.KoshTotals = (function () {
   const snapKey = (day) => `${window.ACTIVE_SHOP_ID || ''}|${day}`;
 
   async function fetchSnapshot(day) {
+    const stamp = requestStamp();
     if (!window.KoshApi || !window.ACTIVE_SHOP_ID || !day) return null;
     const k = snapKey(day);
     if (_snaps.has(k)) return _snaps.get(k);
@@ -168,11 +181,12 @@ window.KoshTotals = (function () {
         p_shop: window.ACTIVE_SHOP_ID, p_date: day
       });
       const row = Array.isArray(rows) ? rows[0] : rows;
+      if (!isCurrent(stamp)) return null;
       _snaps.set(k, row || null);
       return row || null;
     } catch (e) {
       console.info('Server business snapshot unavailable:', e && e.message ? e.message : e);
-      _snaps.set(k, null);
+      if (isCurrent(stamp)) _snaps.set(k, null);
       return null;
     }
   }
@@ -203,6 +217,7 @@ window.KoshTotals = (function () {
   // answer. See 41_profit_summary.sql.
   // ---------------------------------------------------------------------
   async function fetchProfit(from, to) {
+    const stamp = requestStamp();
     if (!window.KoshApi || !window.ACTIVE_SHOP_ID) return null;
     const k = key(from, to);
     if (_profits.has(k)) return _profits.get(k);
@@ -211,11 +226,12 @@ window.KoshTotals = (function () {
         p_shop: window.ACTIVE_SHOP_ID, p_from: from, p_to: to
       });
       const r = Array.isArray(rows) ? rows[0] : rows;
+      if (!isCurrent(stamp)) return null;
       _profits.set(k, r || null);
       return r || null;
     } catch (e) {
       console.info('Server profit summary unavailable:', e && e.message ? e.message : e);
-      _profits.set(k, null);
+      if (isCurrent(stamp)) _profits.set(k, null);
       return null;
     }
   }
@@ -243,11 +259,13 @@ window.KoshTotals = (function () {
   // it again on every render of the stock screen.
   // ---------------------------------------------------------------------
   async function fetchStock() {
+    const stamp = requestStamp();
     if (_stock) return _stock;
     if (!window.KoshApi || !window.ACTIVE_SHOP_ID) return null;
     try {
       const rows = await window.KoshApi.selectAll('v_product_stock',
         `shop_id=eq.${window.ACTIVE_SHOP_ID}&select=product_id,qty,stock_value`);
+      if (!isCurrent(stamp)) return null;
       _stock = new Map((rows || []).map((r) => [String(r.product_id), {
         qty: Number(r.qty) || 0,
         value: Number(r.stock_value) || 0
@@ -278,17 +296,24 @@ window.KoshTotals = (function () {
   // come from getCreditDue() and getSupplierDue(), so this is where they meet.
   // ---------------------------------------------------------------------
   async function fetchBills() {
+    const stamp = requestStamp();
     if (_bills) return _bills;
     if (!window.KoshApi || !window.ACTIVE_SHOP_ID) return null;
     try {
       const rows = await window.KoshApi.selectAll('v_bill_balances',
         `shop_id=eq.${window.ACTIVE_SHOP_ID}&select=bill_id,direction,amount,allocated,balance`);
+      if (!isCurrent(stamp)) return null;
       _bills = new Map((rows || []).map((r) => [String(r.bill_id), {
         direction: r.direction,
         amount: Number(r.amount) || 0,
         allocated: Number(r.allocated) || 0,
         balance: Number(r.balance) || 0
       }]));
+      if (typeof invalidateCoreCalcState === 'function') invalidateCoreCalcState();
+      const activePage = document.querySelector('.page.active');
+      if (activePage && typeof renderPageByName === 'function') {
+        renderPageByName(activePage.id.replace(/^page-/, ''));
+      }
       return _bills;
     } catch (e) {
       console.info('Server bill balances unavailable:', e && e.message ? e.message : e);
@@ -304,6 +329,10 @@ window.KoshTotals = (function () {
     const row = _bills.get(String(billId));
     return row ? row.balance : undefined;
   };
+  const billRow = (billId) => {
+    if (!_bills) return undefined;
+    return _bills.get(String(billId));
+  };
 
   // ---------------------------------------------------------------------
   // WHAT EACH PRODUCT SOLD
@@ -313,6 +342,7 @@ window.KoshTotals = (function () {
   // movers, the profitability table. See 42_product_sales.sql.
   // ---------------------------------------------------------------------
   async function fetchProductSales(from, to) {
+    const stamp = requestStamp();
     const k = key(from, to);
     if (_prodSales.has(k)) return _prodSales.get(k);
     if (!window.KoshApi || !window.ACTIVE_SHOP_ID) return null;
@@ -320,7 +350,9 @@ window.KoshTotals = (function () {
       const rows = await window.KoshApi.rpc('product_sales_summary', {
         p_shop: window.ACTIVE_SHOP_ID, p_from: from, p_to: to
       });
-      const map = new Map((rows || []).map((r) => [String(r.product_id), {
+      if (!isCurrent(stamp)) return null;
+      if(!Array.isArray(rows) || rows.some(r=>!r.product_id || ['qty','revenue','cost'].some(f=>r[f]==null || String(r[f]).trim()==='' || !Number.isFinite(Number(r[f]))))) throw new Error('Invalid database product totals');
+      const map = new Map(rows.map((r) => [String(r.product_id), {
         qty: Number(r.qty) || 0,
         revenue: Number(r.revenue) || 0,
         cost: Number(r.cost) || 0
@@ -329,7 +361,7 @@ window.KoshTotals = (function () {
       return map;
     } catch (e) {
       console.info('Server product sales unavailable:', e && e.message ? e.message : e);
-      _prodSales.set(k, null);
+      if (isCurrent(stamp)) _prodSales.set(k, null);
       return null;
     }
   }
@@ -365,6 +397,7 @@ window.KoshTotals = (function () {
   // unit's own row is always factor 1, so anything above 1 is a container.
   // ---------------------------------------------------------------------
   async function fetchConversions() {
+    const stamp = requestStamp();
     if (_conv) return _conv;
     if (!window.KoshApi || !window.ACTIVE_SHOP_ID) return null;
     try {
@@ -373,6 +406,7 @@ window.KoshTotals = (function () {
         window.KoshApi.selectAll('product_units', `${shopFilter}&select=product_id,unit_id,factor`),
         window.KoshApi.selectAll('units', `${shopFilter}&select=id,name`)
       ]);
+      if (!isCurrent(stamp)) return null;
       const nameOf = new Map((units || []).map((u) => [String(u.id), u.name]));
       _conv = new Map();
       for (const r of (rows || [])) {
@@ -555,6 +589,7 @@ window.KoshTotals = (function () {
   // So: ask for all of it, together, and let each answer stand or fail on its
   // own. Then compare whatever came back.
   async function refreshFigures() {
+    const stamp = requestStamp();
     const today = typeof todayStr === 'function' ? todayStr() : null;
     if (!today) return null;
 
@@ -567,6 +602,7 @@ window.KoshTotals = (function () {
       fetchConversions(),
       fetchBills()
     ]);
+    if (!isCurrent(stamp)) return null;
 
     let metrics = null;
     try {
@@ -609,11 +645,51 @@ window.KoshTotals = (function () {
 
   const lastCompare = () => _lastCompare;
 
-  return { forget, fetchRange, get, known, row, periodRange, rowFor,
+  function purchaseFor(type, date, onArrive) {
+    const range = periodRange(type,date);
+    if(!range || !window.KoshApi || !window.ACTIVE_SHOP_ID) return null;
+    const k = key(range.from,range.to);
+    if(_purchases.has(k)) return _purchases.get(k);
+    const stamp = requestStamp();
+    _purchases.set(k,null);
+    KoshApi.rpc('purchase_report_summary',{p_shop:stamp.shop,p_from:range.from,p_to:range.to}).then(result=>{
+      if(!isCurrent(stamp)) return;
+      _purchases.set(k,result);
+      if(typeof onArrive==='function') onArrive();
+    }).catch(()=>{ /* Explicit retry; never substitute local financial totals. */ });
+    return null;
+  }
+
+  function retryReportPeriod(type, date) {
+    const range = periodRange(type, date);
+    if(!range) return;
+    _cache.delete(key(range.from, range.to));
+    _profits.delete(key(range.from, range.to));
+    _snaps.delete(snapKey(range.to));
+    _purchases.delete(key(range.from,range.to));
+    _purchaseBreakdowns.delete(key(range.from,range.to));
+    _prodSales.delete(key(range.from,range.to));
+  }
+
+  function purchaseBreakdownFor(type,date,onArrive) {
+    const range=periodRange(type,date);
+    if(!range || !window.KoshApi || !window.ACTIVE_SHOP_ID) return null;
+    const k=key(range.from,range.to);
+    if(_purchaseBreakdowns.has(k)) return _purchaseBreakdowns.get(k);
+    const stamp=requestStamp();_purchaseBreakdowns.set(k,null);
+    KoshApi.rpc('purchase_report_breakdown',{p_shop:stamp.shop,p_from:range.from,p_to:range.to}).then(result=>{
+      if(!isCurrent(stamp)) return;
+      _purchaseBreakdowns.set(k,result);
+      if(typeof onArrive==='function')onArrive();
+    }).catch(()=>{});
+    return null;
+  }
+
+  return { forget, fetchRange, get, known, row, periodRange, rowFor, retryReportPeriod, purchaseFor, purchaseBreakdownFor,
            fetchSnapshot, snapshotOn, snapshotFor,
            fetchProfit, profitOn, profitFor,
            fetchStock, stockLoaded, stockOf, fetchConversions, conversionOf,
-           fetchBills, billsLoaded, billBalance,
+           fetchBills, billsLoaded, billBalance, billRow,
            fetchProductSales, productSalesFor, productSalesLoaded,
            refreshFigures, lastCompare };
 })();

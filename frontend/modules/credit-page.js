@@ -37,7 +37,7 @@ function creditProductSearchParts(items, fallbackProductId, fallbackQty, fallbac
 function creditRecordMatchesQuery(row, query, partyType) {
   const q = String(query || '').toLowerCase().trim();
   if(!q) return true;
-  const qPhone = normalizePhone(q);
+  const qPhone = /^[+\d\s()-]+$/.test(q) ? normalizePhone(q) : '';
   const isSupplier = partyType === 'supplier';
   const name = isSupplier ? row.supplierName : row.customerName;
   const phone = isSupplier ? row.supplierPhone : row.customerPhone;
@@ -60,7 +60,10 @@ function creditRecordMatchesQuery(row, query, partyType) {
     due,
     ...productParts
   ]);
-  return haystack.includes(q) || (!!qPhone && haystack.includes(qPhone));
+  const invoiceMatch = billNumberMatchesQuery(row, q) || (data.transactions || []).some(t =>
+    (String(t.id) === String(row.txId) || (row.billId && String(t.billId) === String(row.billId))) &&
+    billNumberMatchesQuery(t, q));
+  return invoiceMatch || haystack.includes(q) || (!!qPhone && haystack.includes(qPhone));
 }
 
 // THE LINE THAT EXPLAINS THE GAP.
@@ -117,7 +120,9 @@ function buildCreditPageMetrics(creditPartyMode, creditFilter, query) {
   // both lists; see creditSideOf() in index.html.
   const everyBill = [...(centralCredit.allCredits || []), ...(centralCredit.allSupplierCredits || [])]
     .sort((a,b)=>new Date(b.date)-new Date(a.date));
-  const allCredits = everyBill.filter(b => creditSideOf(b) === 'customer');
+  // An unmatched return credit is still owed, even without an unpaid invoice.
+  const displayBills = everyBill;
+  const allCredits = displayBills.filter(b => creditSideOf(b) === 'customer');
   // A LOAN IS NOT A SUPPLIER BILL, AND MIXING THEM HID BOTH.
   //
   // Buying on credit brings goods and no cash; borrowing brings cash and no
@@ -127,22 +132,12 @@ function buildCreditPageMetrics(creditPartyMode, creditFilter, query) {
   // "what do I owe my suppliers" nor "how much of my money is borrowed".
   //
   // Same list, same rendering, its own tab - so the split costs no new screen.
-  const allLoanCredits = everyBill.filter(b => b.isLoan);
-  const allSupplierCredits = everyBill.filter(b => creditSideOf(b) === 'supplier' && !b.isLoan);
+  const allLoanCredits = displayBills.filter(b => b.isLoan);
+  const allSupplierCredits = displayBills.filter(b => creditSideOf(b) === 'supplier' && !b.isLoan);
   const q = String(query || '').toLowerCase().trim();
 
-  // A CARD MUST ADD UP TO THE LIST UNDER IT.
-  //
-  // These came from buildCreditMetrics, which counts by direction across every
-  // bill - so once loans moved to their own tab the card said 16,000 while the
-  // list beneath it showed 10,000, and the missing 6,000 was on another screen.
-  // A total the reader cannot check against what they can see is worse than no
-  // total: it is the one figure they cannot verify and cannot ignore.
-  //
-  // So each card is now the sum of the tab it heads, counted the normal way
-  // round for that tab - what customers owe, what suppliers are owed. The
-  // reversed cases and the loans have their own lines in the sub-text, so
-  // nothing is hidden, it is just not added to a figure it contradicts.
+  // A card is the party's net balance. Returns offset the party's existing
+  // outstanding first, so a person cannot appear in both directions at once.
   const dueOfDirection = (rows, direction) => round2(rows
     .filter(b => String(b.direction) === direction)
     .reduce((s, b) => s + creditDueOf(b), 0));
@@ -283,6 +278,17 @@ function setCreditFilter(f) {
   renderCreditPage();
 }
 
+const expandedSupplierHistory = new Set();
+function toggleSupplierHistory(key) {
+  if(expandedSupplierHistory.has(key)) expandedSupplierHistory.delete(key);
+  else expandedSupplierHistory.add(key);
+  renderCreditPage();
+}
+function supplierHistoryScope(g) {
+  const all = g.historyBills || g.bills;
+  const shown = expandedSupplierHistory.has(g.key) ? all : g.bills;
+  return { all, shown, canExpand: all.some(b => !g.bills.some(v => String(v.id) === String(b.id))) };
+}
 function renderCreditPage() {
   const q = (document.getElementById('creditSearch')?.value||'').toLowerCase().trim();
   if(window.__creditLastQuery !== q) {
@@ -311,12 +317,16 @@ function renderCreditPage() {
       const due = g.due;
       const paid = g.paid;
       const total = g.total;
+      const totalSummary = g.hasInvoiceTotal
+        ? `Total invoice value ${fmt(g.invoiceTotal)}${g.returnTotal>0.005?` · Returns ${fmt(g.returnTotal)} · Net ${fmt(total)}`:''}`
+        : `Total ${fmt(total)}`;
       const pct = total>0 ? Math.min(100,(paid/total*100)).toFixed(0) : 0;
-    const settled = due<=0.001;
+    const settled = Math.abs(due)<=0.001;
     const openBillCount = g.bills.filter(sc => creditDueOf(sc) > 0.001).length;
       const latestDate = g.bills.length ? (displayDateTime(g.bills.slice().sort((a,b)=>new Date(b.date)-new Date(a.date))[0].date) || dateToYMDLocal(g.bills.slice().sort((a,b)=>new Date(b.date)-new Date(a.date))[0].date)) : '-';
       const phoneText = g.supplierPhone ? ` · 📞 ${g.supplierPhone}` : '';
-      const billRows = g.bills
+      const historyScope = supplierHistoryScope(g);
+      const billRows = historyScope.shown
         .slice()
         .sort((a,b)=>new Date(b.date)-new Date(a.date))
         .map(sc => {
@@ -352,7 +362,7 @@ function renderCreditPage() {
           if(scInitialPaid > 0) scHistRows.push(`<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0;border-bottom:1px dashed var(--border)"><span style="font-size:0.68rem;color:var(--ink2)">📅 ${displayDateTime(sc.date) || dateToYMDLocal(sc.date)} &nbsp;·&nbsp; Initial</span><span style="font-size:0.7rem;font-weight:700;color:var(--blue)">+${fmt(scInitialPaid)}</span></div>`);
           scPayments.forEach(p=>{const pDate=displayDateTime(p.date)||dateToYMDLocal(p.date);const note=p.note?` · ${p.note}`:'';scHistRows.push(`<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0;border-bottom:1px dashed var(--border)"><span style="font-size:0.68rem;color:var(--ink2)">📅 ${pDate}${note}${txEditNote(p)}</span><div style="display:flex;align-items:center;gap:3px"><span style="font-size:0.7rem;font-weight:700;color:var(--blue)">+${fmt(Number(p.amount)||0)}</span><button onclick="editPaymentEntry('${p.id}','supplier')" style="background:none;border:none;cursor:pointer;font-size:0.78rem;padding:1px 4px;color:var(--gold);line-height:1" title="Edit">✏️</button><button onclick="deletePaymentEntry('${p.id}','supplier')" style="background:none;border:none;cursor:pointer;font-size:0.78rem;padding:1px 4px;color:var(--red);line-height:1" title="Delete">🗑</button></div></div>`);});
           const scHistHtml = scHistRows.length>0
-            ? `<div style="margin-top:7px;border-radius:7px;background:var(--blue-light);padding:5px 8px"><div style="font-size:0.62rem;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:var(--ink2);margin-bottom:3px">Payment History</div>${scHistRows.join('')}<div style="display:flex;justify-content:space-between;padding-top:4px"><span style="font-size:0.68rem;font-weight:700;color:var(--ink2)">Total Paid</span><span style="font-size:0.7rem;font-weight:700;color:var(--blue)">${fmt(bPaid)}</span></div></div>`
+            ? `<div style="margin-top:7px;border-radius:7px;background:var(--blue-light);padding:5px 8px"><div style="font-size:0.62rem;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:var(--ink2);margin-bottom:3px">Payments on this bill</div>${scHistRows.join('')}<div style="display:flex;justify-content:space-between;padding-top:4px"><span style="font-size:0.68rem;font-weight:700;color:var(--ink2)">Paid on this bill</span><span style="font-size:0.7rem;font-weight:700;color:var(--blue)">${fmt(bPaid)}</span></div></div>`
             : `<div style="margin-top:5px;font-size:0.68rem;color:var(--ink2)">No payments recorded yet.</div>`;
           return `<div style="border:1px dashed var(--border);border-radius:8px;padding:8px 9px;margin-top:8px">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;cursor:pointer" onclick="(function(){var d=document.getElementById('sbd_${sc.id}');if(d)d.style.display=d.style.display==='none'?'block':'none';})()">
@@ -367,7 +377,7 @@ function renderCreditPage() {
             ${scProdBreakdown}
             ${scHistHtml}
             <div style="display:flex;gap:8px;margin-top:7px">
-              ${(!bSettled && !g.reversed)?`<button class="pay-btn" style="background:var(--blue)" onclick="openSupplierPayModal('${sc.id}')">🏪 Pay Supplier</button>`:`<button class="pay-btn" style="background:var(--ink2);display:inline-flex;align-items:center;gap:5px" onclick="deleteSupplierCredit('${sc.id}')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v10a2 2 0 002 2h12a2 2 0 002-2V8"/><line x1="10" y1="13" x2="14" y2="13"/></svg>Archive</button>`}
+              ${(!bSettled && !g.reversed)?`<button class="pay-btn" style="background:var(--blue)" onclick="openSupplierPayModal('${sc.id}')">${sc.isLoan ? '🏦 Pay Loan' : '🏪 Pay Supplier'}</button>`:`<button class="pay-btn" style="background:var(--ink2);display:inline-flex;align-items:center;gap:5px" onclick="deleteSupplierCredit('${sc.id}')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v10a2 2 0 002 2h12a2 2 0 002-2V8"/><line x1="10" y1="13" x2="14" y2="13"/></svg>Archive</button>`}
             </div>
           </div>`;
         }).join('');
@@ -375,8 +385,9 @@ function renderCreditPage() {
         <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:4px">
           <div>
             <div class="credit-name">${g.supplierName}</div>
-            <div class="credit-meta">${latestDate}${phoneText} · ${g.count} bill(s)</div>
-            <div style="font-size:0.72rem;color:var(--ink2);margin-top:2px"><b>Combined:</b> Total ${fmt(total)} · Paid ${fmt(paid)} · Outstanding ${fmt(due)}</div>
+            <div class="credit-meta">${latestDate}${phoneText} · Showing ${historyScope.shown.length} of ${historyScope.all.length} bill(s)</div>
+            <div style="font-size:0.72rem;color:var(--ink2);margin-top:2px"><b>Account summary (including settled bills):</b> ${totalSummary} · Net paid ${fmt(paid)} · Outstanding ${fmt(due)}</div>
+            ${historyScope.canExpand ? `<button class="pay-btn" style="margin-top:6px;background:var(--blue)" onclick="toggleSupplierHistory(${escapeHtml(JSON.stringify(g.key))})">${expandedSupplierHistory.has(g.key) ? 'Show filtered bills' : 'Show all bills and payment histories'}</button>` : ''}
           </div>
           <span class="${settled?'badge-paid':'badge-due'}">${settled?'✅ Settled':creditGroupWords(g,'supplier').badge}</span>
         </div>
@@ -384,7 +395,7 @@ function renderCreditPage() {
           <div class="credit-bar-fill" style="width:${pct}%;background:${settled?'var(--green)':'var(--blue)'}"></div>
         </div>
         <div class="credit-amounts">
-          <span class="credit-paid-tag">Paid: ${fmt(paid)}</span>
+          <span class="credit-paid-tag">Account net paid: ${fmt(paid)}</span>
           <span class="credit-due-tag" style="color:${settled?'var(--green)':(g.reversed?'var(--green)':'var(--red)')}">${settled?'Settled':creditGroupWords(g,'supplier').dueLabel+fmt(due)}</span>
         </div>
         <div style="display:flex;gap:8px;margin-top:8px">
@@ -406,7 +417,10 @@ function renderCreditPage() {
   }
   renderPaged('creditList', groupedCustomers, g=>{
     const pct = g.total>0 ? Math.min(100,(g.paid/g.total*100)).toFixed(0) : 0;
-    const settled = g.due<=0.001;
+    const settled = Math.abs(g.due)<=0.001;
+    const totalSummary = g.hasInvoiceTotal
+      ? `Total invoice value ${fmt(g.invoiceTotal)}${g.returnTotal>0.005?` · Returns ${fmt(g.returnTotal)} · Net ${fmt(g.total)}`:''}`
+      : `Total ${fmt(g.total)}`;
     const openBillCount = g.bills.filter(c => creditDueOf(c) > 0.001).length;
     const phoneText = g.customerPhone ? ` · 📞 ${g.customerPhone}` : '';
     const billRows = g.bills
@@ -453,7 +467,7 @@ function renderCreditPage() {
         <div>
           <div class="credit-name">${g.customerName}</div>
           <div class="credit-meta">${g.count} bill(s)${phoneText}</div>
-          <div style="font-size:0.72rem;color:var(--ink2);margin-top:2px"><b>Combined:</b> Total ${fmt(g.total)} · Paid ${fmt(g.paid)} · Outstanding ${fmt(g.due)}</div>
+          <div style="font-size:0.72rem;color:var(--ink2);margin-top:2px"><b>Combined:</b> ${totalSummary} · Paid ${fmt(g.paid)} · Outstanding ${fmt(g.due)}</div>
         </div>
         <span class="${settled?'badge-paid':'badge-due'}">${settled?'✅ Settled':creditGroupWords(g,'customer').badge}</span>
       </div>

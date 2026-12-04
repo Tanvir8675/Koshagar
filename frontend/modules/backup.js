@@ -375,7 +375,13 @@ function shouldAutoBackupNow() {
 async function runAutoBackupIfNeeded() {
   if(!isLoggedIn || !shouldAutoBackupNow()) return;
   try {
-    const exportObj = buildBackupPayload('scheduled-auto-backup');
+    const exportObj = importIsServerSide()
+      ? await KoshWrite.exportShop()
+      : buildBackupPayload('scheduled-auto-backup');
+    if(!exportObj || typeof exportObj !== 'object' ||
+       (importIsServerSide() && String(exportObj.format_version) !== '2')) {
+      throw new Error('The server did not return a restorable backup.');
+    }
     const json = JSON.stringify(exportObj, null, 2);
     const dateStr = new Date().toISOString().slice(0,10);
     if(window.MyShopNative && typeof window.MyShopNative.autoBackup === 'function') {

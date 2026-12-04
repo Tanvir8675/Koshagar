@@ -8,9 +8,59 @@
 // txGroupRow, txGroupRowReport, openSupplierPayModal, quickCapitalAdjust,
 // undoInvestmentTx, startEditExpense, deleteExtraExpense, reportTab, data.
 
+function verifiedFinancialTotalsReady(period, arrived = () => scheduleReportRender(0)) {
+  // Offline viewing is allowed only from an actual last-synced snapshot.
+  // This never grants write access or substitutes an empty/offline database.
+  if(window.__READ_ONLY === true && window.__CACHED_SNAPSHOT_AVAILABLE === true) return true;
+  const totals = window.KoshTotals;
+  const cash = totals?.rowFor(period.type, period.date, arrived);
+  const profit = totals?.profitFor(period.type, period.date, arrived);
+  const position = totals?.snapshotFor(period.type, period.date, arrived);
+  const products = totals?.productSalesFor?.(period.type, period.date, arrived);
+  const valid = (row, fields) => !!row && fields.every(field =>
+    row[field] !== null && row[field] !== undefined && String(row[field]).trim() !== '' && Number.isFinite(Number(row[field])));
+  return products instanceof Map && valid(cash, ['opening_cash','cash_in_hand','sale_cash_in','customer_payment_in','purchase_return_in','investment_in','loan_in','total_in','total_in_with_opening','purchase_goods_out','purchase_extra_out','supplier_payment_out','sale_return_out','expense_out','withdrawal_out','capital_out','loan_payment_out','total_out','net_cash_change']) &&
+     valid(profit, ['gross_revenue','sale_return_revenue','bill_discount','net_revenue','profit','adjustment_loss']) &&
+     valid(position, ['stock_value','customer_receivable','receivable','supplier_payable','loan_payable','business_worth','owed_to_customers','owed_by_suppliers']);
+}
+
+function requireVerifiedReportTotals(period, statsId) {
+  if(verifiedFinancialTotalsReady(period)) return true;
+  // Clear previously rendered figures too: a failed period switch must not
+  // leave the preceding period's balances under the newly selected date.
+  ['rStats','rLedgerStats','rBar','rCategoryBreakdown','rTxList','rBreakdown','rProfitability','rProfitabilityList','rFastSelling','rSlowSelling','rLedgerRows','rLedgerSummary','rExtraExpensesList','rCapitalLedgerList','rWithdrawalsList'].forEach(id => {
+    const el = document.getElementById(id); if(el) el.innerHTML = '';
+  });
+  const stats = document.getElementById(statsId);
+  if(stats) stats.innerHTML = '<div role="status" style="padding:20px">Verified database totals are loading or unavailable. No estimated balances are shown.<br><button type="button" onclick="retryVerifiedReport()">Retry database totals</button></div>';
+  return false;
+}
+
+function retryVerifiedReport() {
+  const period = getReportPeriodSelection();
+  window.KoshTotals?.retryReportPeriod(period.type, period.date);
+  scheduleReportRender(0);
+}
+
 function renderReport() {
   // Reset all report pagination when period/tab changes
   ['rTxList','rBreakdown','rProfitability','rProfitabilityList','rFastSelling','rSlowSelling','rPurchaseBreakdown','rPurchaseTxList'].forEach(id=>pgReset(id));
+  const period = getReportPeriodSelection();
+  if(period.type === 'custom') {
+    const [start, end] = period.date.split('|');
+    if(start > end) {
+      const message = '<div class="empty" style="padding:18px"><div class="empty-text">Start date must be on or before end date.</div></div>';
+      const statsId = reportTab === 'purchase' ? 'rPurchaseStats' : (reportTab === 'ledger' ? 'rLedgerStats' : 'rStats');
+      const stats = document.getElementById(statsId);
+      if(stats) stats.innerHTML = message;
+      ['rStats','rPurchaseStats','rLedgerStats','rBar','rCategoryBreakdown','rTxList','rBreakdown','rProfitability','rProfitabilityList','rFastSelling','rSlowSelling','rPurchaseBar','rPurchaseBreakdown','rPurchaseCategoryBreakdown','rPurchaseTxList','rLedgerRows','rLedgerSummary','rExtraExpensesList','rCapitalLedgerList','rWithdrawalsList','rSupplierBreakdown','rSupplierDues','rSupplierDuesList'].forEach(id => {
+        if(id === statsId) return;
+        const el = document.getElementById(id);
+        if(el) el.innerHTML = '';
+      });
+      return;
+    }
+  }
   if(reportTab === 'purchase') {
     renderPurchaseReport();
   } else if(reportTab === 'ledger') {
@@ -36,7 +86,7 @@ function renderSaleReportTxList() {
         return (p?.name || '').toLowerCase().includes(saleTxQ) ||
                (p?.category || '').toLowerCase().includes(saleTxQ) ||
                (t.customer || '').toLowerCase().includes(saleTxQ) ||
-               String(t.billId || '').toLowerCase().includes(saleTxQ) ||
+               billNumberMatchesQuery(t, saleTxQ) ||
                // The number the customer's own receipt carries. Their slip says
                // INV-1200000133; the shop's copy is now INV-2026-000355, and
                // without this the person holding the paper cannot be helped.
@@ -66,7 +116,7 @@ function renderPurchaseReportTxList() {
         return (p?.name || '').toLowerCase().includes(purchTxQ) ||
                (p?.category || '').toLowerCase().includes(purchTxQ) ||
                (t.supplier || '').toLowerCase().includes(purchTxQ) ||
-               String(t.billId || '').toLowerCase().includes(purchTxQ) ||
+               billNumberMatchesQuery(t, purchTxQ) ||
                // The number this purchase carried in the old app, so the
                // supplier's paperwork still finds the shop's copy.
                String(t.legacyBillId || '').toLowerCase().includes(purchTxQ);
@@ -83,6 +133,7 @@ function renderPurchaseReportTxList() {
 
 function renderSaleReport() {
   const period = getReportPeriodSelection();
+  if(!requireVerifiedReportTotals(period, 'rStats')) return;
   const rType2 = period.type;
   const rDate2 = period.date;
   const saleTxQ = (document.getElementById('rSaleTxSearch')?.value||'').toLowerCase().trim();
@@ -91,7 +142,7 @@ function renderSaleReport() {
   const snap = calc.snap;
   const metrics = calc.metrics;
   const saleAgg = calc.report.saleReportAgg;
-  const srvEarned = window.KoshTotals
+  const srvEarned = window.KoshTotals && !window.__READ_ONLY
     ? KoshTotals.profitFor(rType2, rDate2, () => scheduleReportRender(0))
     : null;
   const pickEarned = (field, local) => (srvEarned && srvEarned[field] != null)
@@ -107,13 +158,13 @@ function renderSaleReport() {
   // period. See data/server-totals.js. When the answer for a newly chosen
   // period has not arrived yet, or the server cannot be reached, these fall
   // back to this device's arithmetic and the card says so.
-  const srvCash = window.KoshTotals
+  const srvCash = window.KoshTotals && !window.__READ_ONLY
     ? KoshTotals.rowFor(rType2, rDate2, () => scheduleReportRender(0))
     : null;
   // Stock and the two dues are a POSITION at the period's end, not a flow
   // through it, so they come from a different call. Same figures the Ledger tab
   // shows - taken from the same place, so the two tabs cannot disagree.
-  const srvPos = window.KoshTotals
+  const srvPos = window.KoshTotals && !window.__READ_ONLY
     ? KoshTotals.snapshotFor(rType2, rDate2, () => scheduleReportRender(0))
     : null;
   const pick = (field, local) => (srvCash && srvCash[field] != null)
@@ -159,6 +210,7 @@ function renderSaleReport() {
         </div>
       </div>`;
   const periodStockValue = pickPos('stock_value', metrics.business.stockValue);
+  // This dated amount is authoritative; never net the parties again locally.
   const totalCustomerDue = pickPos('customer_receivable', metrics.business.customerDueAll);
   // Goods and borrowed cash, on their own lines. Both are subtracted below, so
   // the four rows still add up to Net Business Worth exactly as before - the
@@ -402,6 +454,28 @@ function renderSaleReport() {
 
 function renderPurchaseReport() {
   const period = getReportPeriodSelection();
+  const cachedView = window.__READ_ONLY === true && window.__CACHED_SNAPSHOT_AVAILABLE === true;
+  const cachedCalc = cachedView ? getCentralCalculationBundle(period.type,period.date,{includeBusiness:false,includeOps:false}) : null;
+  // Preserve offline reading from the server snapshot; it is never posted back.
+  const cachedAgg = cachedCalc?.report.purchaseReportAgg;
+  const cachedSnap = cachedCalc?.snap;
+  const summary = cachedView ? {
+    net_purchase_cost:cachedSnap.netPurchaseValue,net_qty:cachedSnap.netPurchaseQty,
+    items_bought:cachedAgg.txCount,supplier_count:cachedAgg.uniqueSupplierCount,
+    net_cash_out:cachedSnap.purchaseCashOut,supplier_payments:cachedSnap.supplierDuePaidCashOut,
+    supplier_due_as_of:cachedSnap.supplierDueAll,supplier_credit_as_of:cachedSnap.owedBySuppliers || 0,
+    goods_before_bill_discount:cachedAgg.grossPurchaseTotal + cachedAgg.purchRetTxnsAll.reduce((sum,row)=>sum+Number(row.total||0),0),
+    bill_discount:cachedAgg.purchaseDiscountTotal,freight:cachedSnap.purchaseExtraCostCashOut,
+    return_amount:cachedAgg.purchRetTxnsAll.reduce((sum,row)=>sum+Number(row.total||0),0),return_count:cachedAgg.returnCount
+  } : window.KoshTotals?.purchaseFor(period.type,period.date,()=>scheduleReportRender(0));
+  const required = ['net_purchase_cost','net_qty','items_bought','supplier_count','net_cash_out','supplier_payments','supplier_due_as_of','supplier_credit_as_of','goods_before_bill_discount','bill_discount','freight','return_amount','return_count'];
+  if(!summary || !required.every(k=>summary[k]!=null && String(summary[k]).trim()!=='' && Number.isFinite(Number(summary[k])))) {
+    ['rPurchaseStats','rPurchaseBar','rPurchaseBreakdown','rPurchaseCategoryBreakdown','rPurchaseTxList','rSupplierBreakdown','rSupplierDues','rSupplierDuesList'].forEach(id=>{
+      const el=document.getElementById(id);if(el)el.innerHTML='';
+    });
+    document.getElementById('rPurchaseStats').innerHTML='<div role="status" style="padding:20px">Verified purchase totals are loading or unavailable. No estimated balances are shown.<br><button type="button" onclick="retryVerifiedReport()">Retry database totals</button></div>';
+    return;
+  }
   const rType2 = period.type;
   const rDate2 = period.date;
   const purchTxQ = (document.getElementById('rPurchTxSearch')?.value||'').toLowerCase().trim();
@@ -409,38 +483,49 @@ function renderPurchaseReport() {
   const snap = calc.snap;
   const metrics = calc.metrics;
   const purchAgg = calc.report.purchaseReportAgg;
-  const totalQty = metrics.purchase.netPurchaseQty;
-  const uniqueSuppliers = purchAgg.uniqueSupplierCount || 0;
-  const periodSupplierDuePaid = metrics.purchase.supplierDuePaidCashOut;
-  const periodPurchaseCashAtBuy = metrics.purchase.cashPaidAtBuy;
-  const periodPurchaseCashNow = metrics.purchase.cashOutNow;
-  const periodPurchaseCreditNow = metrics.purchase.outstandingSupplierDueNow;
-  const totalSpend = metrics.purchase.netSpendNow;
+  const totalQty = Number(summary.net_qty);
+  const uniqueSuppliers = Number(summary.supplier_count);
+  const periodSupplierDuePaid = Number(summary.supplier_payments);
+  const periodPurchaseCashNow = Number(summary.net_cash_out);
+  const periodPurchaseCreditNow = Number(summary.supplier_due_as_of);
+  const totalSpend = Number(summary.net_purchase_cost);
   pgSyncQuery('rPurchaseTxList', purchTxQ);
 
   document.getElementById('rPurchaseStats').innerHTML = `
-    <div class="stat"><div class="stat-label">Net Spend</div><div class="stat-value blue">${fmt(totalSpend)}</div>${purchAgg.returnCount>0?`<div class="stat-sub">${purchAgg.returnCount} purchase return(s) deducted</div>`:''}<div class="stat-sub">${fmt(periodPurchaseCashNow)} + ${fmt(periodPurchaseCreditNow)} = ${fmt(totalSpend)}</div></div>
+    <div class="stat"><div class="stat-label">Net Purchase Cost</div><div class="stat-value blue">${fmt(totalSpend)}</div><div class="stat-sub">Goods ${fmt(summary.goods_before_bill_discount)} − bill discount ${fmt(summary.bill_discount)} + freight ${fmt(summary.freight)} − returns ${fmt(summary.return_amount)}</div></div>
     <div class="stat">
       <div class="stat-label">Purchase Breakdown</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px">
         <div>
-          <div style="font-size:0.8rem;color:var(--ink2)">Cash Out (Incl. Supplier Due Paid)</div>
+          <div style="font-size:0.8rem;color:var(--ink2)">Net Cash Out (Including Payments and Refunds)</div>
           <div style="font-family:'Instrument Serif',serif;font-size:1.25rem;color:var(--blue);font-weight:700">${fmt(periodPurchaseCashNow)}</div>
           ${periodSupplierDuePaid>0?`<div style="font-size:0.72rem;color:var(--ink2);margin-top:2px">Supplier due paid: ${fmt(periodSupplierDuePaid)}</div>`:''}
         </div>
         <div>
-          <div style="font-size:0.8rem;color:var(--ink2)">On Credit (Outstanding Now)</div>
+          <div style="font-size:0.8rem;color:var(--ink2)">All Supplier Due (As of Selected Date)</div>
           <div style="font-family:'Instrument Serif',serif;font-size:1.25rem;color:var(--gold);font-weight:700">${fmt(periodPurchaseCreditNow)}</div>
         </div>
       </div>
     </div>
-    <div class="stat"><div class="stat-label">Items Bought</div><div class="stat-value gold">${purchAgg.txCount}</div></div>
+    <div class="stat"><div class="stat-label">Items Bought</div><div class="stat-value gold">${summary.items_bought}</div></div>
     <div class="stat"><div class="stat-label">Net Qty</div><div class="stat-value green">${totalQty}</div></div>
     <div class="stat"><div class="stat-label">Suppliers</div><div class="stat-value">${uniqueSuppliers}</div></div>
-    ${purchAgg.purchaseDiscountTotal>0?`<div class="stat"><div class="stat-label">Distributor Discount</div><div class="stat-value green">${fmt(purchAgg.purchaseDiscountTotal)}</div><div class="stat-sub">List ${fmt(purchAgg.grossPurchaseTotal)} → Net ${fmt(purchAgg.netPurchaseTotal)}</div></div>`:''}`;
+    ${Number(summary.supplier_credit_as_of)>0?`<div class="stat"><div class="stat-label">Owed by Suppliers (As of Selected Date)</div><div class="stat-value green">${fmt(summary.supplier_credit_as_of)}</div></div>`:''}`;
 
-  const sorted = purchAgg.sorted;
-  const maxSpend = purchAgg.maxSpend;
+  const breakdown = cachedView ? {
+    products:cachedAgg.sorted.map(([product_id,row])=>({product_id,...row})),
+    categories:cachedAgg.byCategoryEntries.map(([category,row])=>({category,...row})),
+    suppliers:cachedAgg.bySupplierEntries.map(([name,row])=>({name,...row}))
+  } : window.KoshTotals?.purchaseBreakdownFor?.(period.type,period.date,()=>scheduleReportRender(0));
+  const ready = breakdown && ['products','categories','suppliers'].every(key => Array.isArray(breakdown[key]) && breakdown[key].every(row =>
+    ['spend',key==='suppliers'?'count':'qty'].every(field => row[field]!=null && String(row[field]).trim()!=='' && Number.isFinite(Number(row[field])))));
+  if(!ready) {
+    ['rPurchaseBar','rPurchaseBreakdown','rPurchaseCategoryBreakdown','rSupplierBreakdown'].forEach(id=>{
+      document.getElementById(id).innerHTML='<div role="status">Verified purchase breakdown is loading or unavailable. <button onclick="retryVerifiedReport()">Retry database totals</button></div>';
+    });
+  } else {
+  const sorted = breakdown.products.map(row=>[row.product_id,row]);
+  const maxSpend = Math.max(1,...sorted.map(([,row])=>Math.abs(Number(row.spend))));
 
   document.getElementById('rPurchaseBar').innerHTML = sorted.length === 0
     ? '<div class="empty" style="padding:14px"><div class="empty-text">No purchases in this period</div></div>'
@@ -448,7 +533,7 @@ function renderPurchaseReport() {
       const p = getProd(pid);
       return `<div class="bar-row">
         <div class="bar-label">${p?.name||pid}</div>
-        <div class="bar-bg"><div class="bar-fill" style="width:${(d.spend/maxSpend*100).toFixed(1)}%;background:var(--blue)"></div></div>
+        <div class="bar-bg"><div class="bar-fill" style="width:${(Math.abs(d.spend)/maxSpend*100).toFixed(1)}%;background:var(--blue)"></div></div>
         <div class="bar-val">${fmt(d.spend)}</div></div>`;
     }).join('');
 
@@ -457,20 +542,21 @@ function renderPurchaseReport() {
     'rPurchaseBreakdown',
     '<div class="empty" style="padding:14px"><div class="empty-text">No data</div></div>');
 
-  renderPaged('rPurchaseCategoryBreakdown', purchAgg.byCategoryEntries,
+  renderPaged('rPurchaseCategoryBreakdown', breakdown.categories.map(row=>[row.category,row]),
     ([cat,d]) =>
       `<div class="report-row">
         <div><div class="report-name">${cat}</div><div class="report-qty">${d.qty} units</div></div>
         <div><div class="report-rev" style="color:var(--blue)">${fmt(d.spend)}</div></div></div>`,
     'rPurchaseCategoryBreakdown',
     '<div class="empty" style="padding:14px"><div class="empty-text">No data</div></div>');
-  renderPaged('rSupplierBreakdown', purchAgg.bySupplierEntries,
+  renderPaged('rSupplierBreakdown', breakdown.suppliers.map(row=>[row.name,row]),
     ([sup,d]) =>
       `<div class="report-row">
         <div><div class="report-name">${sup}</div><div class="report-qty">${d.count} transactions</div></div>
         <div><div class="report-rev" style="color:var(--blue)">${fmt(d.spend)}</div></div></div>`,
     'rSupplierBreakdown',
     '<div class="empty" style="padding:14px"><div class="empty-text">No supplier data</div></div>');
+  }
   const purchaseReportTxFeed = [
     ...(purchAgg.groupedPurchTxns || []).map(g => ({ kind: 'bill', date: g.date, payload: g })),
     ...(purchAgg.groupedPurchaseReturnTxns || []).map(g => ({ kind: 'return', date: g.date, payload: g }))
@@ -532,6 +618,7 @@ function renderPurchaseReport() {
 
 function renderLedgerReport() {
   const period = getReportPeriodSelection();
+  if(!requireVerifiedReportTotals(period, 'rLedgerStats')) return;
   const rType2 = period.type;
   const rDate2 = period.date;
   const calc = getCentralCalculationBundle(rType2, rDate2, { includeOps: false });
@@ -544,10 +631,10 @@ function renderLedgerReport() {
   // Cash for the period, and the standing position at its end, both from the
   // database. See data/server-totals.js; the fallback rule is the same as
   // everywhere else - this device's arithmetic, said out loud.
-  const srvCash = window.KoshTotals
+  const srvCash = window.KoshTotals && !window.__READ_ONLY
     ? KoshTotals.rowFor(rType2, rDate2, () => scheduleReportRender(0))
     : null;
-  const srvPos = window.KoshTotals
+  const srvPos = window.KoshTotals && !window.__READ_ONLY
     ? KoshTotals.snapshotFor(rType2, rDate2, () => scheduleReportRender(0))
     : null;
   const pick = (src, field, local) => (src && src[field] != null)
@@ -568,13 +655,13 @@ function renderLedgerReport() {
   const openingCash = pick(srvCash, 'opening_cash', round2(Number(cash.openingCash) || 0));
   const businessCapital = round2(openingCash + investmentIn - totalWithdrawal);
   const businessWorth = pick(srvPos, 'business_worth', round2(Number(business.netBusinessWorth) || 0));
-  const customerCredit = pick(srvPos, 'receivable', round2(Number(business.customerDueAll) || 0));
+  const customerCredit = pick(srvPos, 'customer_receivable', round2(Number(business.customerDueAll) || 0));
   // Goods only, on both sides of the comparison. What is borrowed is loanDue,
   // worked out below from the loan ledger itself.
   const supplierCredit = pick(srvPos, 'supplier_payable', round2(Number(business.supplierDueAll) || 0));
   const netCreditPosition = round2(customerCredit - supplierCredit);
   const extraExpense = pick(srvCash, 'expense_out', round2(Number(cash.extraExpensesTotal) || 0));
-  const srvEarned = window.KoshTotals
+  const srvEarned = window.KoshTotals && !window.__READ_ONLY
     ? KoshTotals.profitFor(rType2, rDate2, () => scheduleReportRender(0))
     : null;
   const damageLoss = pick(srvEarned, 'adjustment_loss', round2(Number(sales.adjustmentLoss) || 0));

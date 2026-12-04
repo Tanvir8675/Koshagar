@@ -36,7 +36,11 @@
     console.log('User PIN loaded, userPin:', !!userPin);
     const safeMode = new URLSearchParams(window.location.search).get('safe') === '1';
     if(!safeMode) {
-      await withTimeout(() => loadData(), 12000, 'Data load');
+      // API requests already have abortable timeouts. Racing loadData left it
+      // running after recovery had reset the same data object.
+      window.__appLoadingData = true;
+      try { await loadData(); }
+      finally { window.__appLoadingData = false; }
     } else {
       console.warn('Safe mode active: skipping persisted data load');
       data = { products: [], transactions: [], credits: [], payments: [], supplierCredits: [], supplierPayments: [], openingCashByDate: {}, extraExpenses: [], cashWithdrawals: [], units: [...DEFAULT_UNITS], auditTrail: [] };
@@ -143,7 +147,7 @@
       console.log('Server session restored, entering app');
       currentRole = 'owner';
       document.body.classList.remove('auth-booting');
-      await enterApp();
+      await enterApp({ dataLoaded: !safeMode });
     } else if(registeredUsers.length === 0) {
       console.log('No local account found, showing login page (cloud login supported)');
       document.getElementById('loginPage').style.display = 'flex';
@@ -218,6 +222,11 @@
 
 setTimeout(() => {
   if(window.__appBooted) return;
+  if(window.__appLoadingData) {
+    const status = document.getElementById('bootStatus');
+    if(status) status.textContent = 'Loading your records. The server is taking longer than usual…';
+    return;
+  }
   try {
     console.warn('Boot watchdog triggered: forcing auth fallback screen');
     const hasPin = true;

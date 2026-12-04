@@ -567,8 +567,10 @@ function buildCentralOperationalMetrics(periodType, periodDate, view, metrics) {
     ...(snap.purchaseReturnsRaw || [])
   ].filter(t => getProd(t.productId));
   const dashboardAggregates = buildDashboardAggregates({
-    sales: snap.salesNet.filter(t => getProd(t.productId)),
-    buys: snap.purchasesNet.filter(t => getProd(t.productId)),
+    // Aggregators and bill grouping subtract returns themselves. Supplying
+    // already-netted rows subtracts the same return a second time.
+    sales: snap.salesRaw.filter(t => getProd(t.productId)),
+    buys: snap.purchasesRaw.filter(t => getProd(t.productId)),
     allReturns: allPeriodReturns
   });
   const openCredits = data.credits.filter(c => getCreditDue(c) > 0.001);
@@ -647,12 +649,13 @@ function getCentralCalculationBundle(periodType, periodDate, opts = {}) {
 
 function buildDashboardAggregates({ sales, buys, allReturns }) {
   const byCategory = {};
+  const discountShares = allocateBillDiscounts(sales);
   sales.forEach(t => {
     const p = getProd(t.productId);
     const cat = p?.category || 'Uncategorized';
     if(!byCategory[cat]) byCategory[cat] = { qty: 0, revenue: 0, cost: 0 };
     byCategory[cat].qty += t.qty;
-    byCategory[cat].revenue += t.total;
+    byCategory[cat].revenue += round2((Number(t.total) || 0) - (discountShares.get(t) || 0));
     byCategory[cat].cost += saleCostTotal(t);
   });
   allReturns
@@ -674,6 +677,32 @@ function buildDashboardAggregates({ sales, buys, allReturns }) {
   };
 }
 
+// Allocate every discount cent once, in the same original line order used by
+// PostgreSQL returns. Integer arithmetic keeps the parts equal to the bill.
+function allocateBillDiscounts(txns) {
+  const groups = new Map(), shares = new Map();
+  for(const t of txns) {
+    const key = String(t.billId || t.id || '');
+    if(!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(t);
+  }
+  const cents = n => BigInt(Math.round((Number(n) || 0) * 100));
+  for(const lines of groups.values()) {
+    lines.sort((a,b) => (Number(a.docLineNo) || 0) - (Number(b.docLineNo) || 0));
+    const total = lines.reduce((s,t) => s + cents(t.total), 0n);
+    const discount = cents(lines[0]?.docBillDiscount);
+    let cumulative = 0n, previous = 0n;
+    for(const t of lines) {
+      cumulative += cents(t.total);
+      const allocated = total > 0n && discount > 0n
+        ? (2n * discount * cumulative + total) / (2n * total) : 0n;
+      shares.set(t, Number(allocated - previous) / 100);
+      previous = allocated;
+    }
+  }
+  return shares;
+}
+
 function buildSaleReportAggregates({ txns, retTxnsAll, saleTxQ, serverProductSales = null }) {
   const retTxns = retTxnsAll; // include linked returns — same scope as computeFinancialSnapshot
 
@@ -685,17 +714,8 @@ function buildSaleReportAggregates({ txns, retTxnsAll, saleTxQ, serverProductSal
   //
   // 42_product_sales.sql splits it by the same formula and rounds each share
   // the same way, so the server's map and this one agree line for line.
-  const billLineSum = new Map();
-  txns.forEach(t => {
-    const bill = String(t.billId || '');
-    if(bill) billLineSum.set(bill, round2((billLineSum.get(bill) || 0) + (Number(t.total) || 0)));
-  });
-  const discountShare = (t) => {
-    const bill = String(t.billId || '');
-    const disc = Number(t.docBillDiscount) || 0;
-    const sum = bill ? (billLineSum.get(bill) || 0) : 0;
-    return (disc > 0 && sum > 0) ? round2(disc * (Number(t.total) || 0) / sum) : 0;
-  };
+  const shares = allocateBillDiscounts(txns);
+  const discountShare = t => shares.get(t) || 0;
 
   const byProd = {};
   txns.forEach(t => {
@@ -751,7 +771,7 @@ function buildSaleReportAggregates({ txns, retTxnsAll, saleTxQ, serverProductSal
         return (p?.name || '').toLowerCase().includes(saleTxQ) ||
                (p?.category || '').toLowerCase().includes(saleTxQ) ||
                (t.customer || '').toLowerCase().includes(saleTxQ) ||
-               String(t.billId || '').toLowerCase().includes(saleTxQ);
+               billNumberMatchesQuery(t, saleTxQ);
       })
     : allTxns;
   const filteredSaleReturnTxns = filteredSaleTxns.filter(t => t.type === 'return' && (t.returnType === 'sale-return' || !t.returnType));
@@ -772,7 +792,9 @@ function buildSaleReportAggregates({ txns, retTxnsAll, saleTxQ, serverProductSal
 }
 
 function buildPurchaseReportAggregates({ txns, purchRetTxnsAll, purchTxQ }) {
-  const purchRetTxns = purchRetTxnsAll.filter(t => !isLinkedReturnTx(t));
+  const purchRetTxns = purchRetTxnsAll;
+  const shares = allocateBillDiscounts(txns);
+  const netOf = t => round2((Number(t.total) || 0) - (shares.get(t) || 0));
   // Distributor discount: gross = company/list amount (falls back to net for rows
   // with no list price); spend = net amount actually paid. discount = gross − net.
   const grossOf = t => (Number(t.grossAmount) || Number(t.total) || 0);
@@ -780,7 +802,7 @@ function buildPurchaseReportAggregates({ txns, purchRetTxnsAll, purchTxQ }) {
   txns.forEach(t => {
     if(!byProd[t.productId]) byProd[t.productId] = { qty: 0, spend: 0, gross: 0 };
     byProd[t.productId].qty += t.qty;
-    byProd[t.productId].spend += t.total;
+    byProd[t.productId].spend += netOf(t);
     byProd[t.productId].gross += grossOf(t);
   });
   purchRetTxns.forEach(t => {
@@ -793,7 +815,7 @@ function buildPurchaseReportAggregates({ txns, purchRetTxnsAll, purchTxQ }) {
     txns.reduce((s, t) => s + grossOf(t), 0) - purchRetTxns.reduce((s, t) => s + grossOf(t), 0)
   );
   const netPurchaseTotal = round2(
-    txns.reduce((s, t) => s + (Number(t.total) || 0), 0) - purchRetTxns.reduce((s, t) => s + (Number(t.total) || 0), 0)
+    txns.reduce((s, t) => s + netOf(t), 0) - purchRetTxns.reduce((s, t) => s + (Number(t.total) || 0), 0)
   );
   const purchaseDiscountTotal = round2(grossPurchaseTotal - netPurchaseTotal);
   const sorted = Object.entries(byProd).sort((a, b) => b[1].spend - a[1].spend);
@@ -811,7 +833,12 @@ function buildPurchaseReportAggregates({ txns, purchRetTxnsAll, purchTxQ }) {
     const sup = t.supplier || '(No Supplier)';
     if(!bySupplier[sup]) bySupplier[sup] = { count: 0, spend: 0 };
     bySupplier[sup].count++;
-    bySupplier[sup].spend += t.total;
+    bySupplier[sup].spend += netOf(t);
+  });
+  purchRetTxns.forEach(t => {
+    const sup = t.supplier || '(No Supplier)';
+    if(!bySupplier[sup]) bySupplier[sup] = { count: 0, spend: 0 };
+    bySupplier[sup].spend -= Number(t.total) || 0;
   });
   const allPurchTxns = [...txns, ...purchRetTxnsAll].sort((a, b) => new Date(b.date) - new Date(a.date));
   const filteredPurchTxns = purchTxQ
@@ -821,7 +848,7 @@ function buildPurchaseReportAggregates({ txns, purchRetTxnsAll, purchTxQ }) {
         return (p?.name || '').toLowerCase().includes(purchTxQ) ||
                (p?.category || '').toLowerCase().includes(purchTxQ) ||
                (t.supplier || '').toLowerCase().includes(purchTxQ) ||
-               String(t.billId || '').toLowerCase().includes(purchTxQ) ||
+               billNumberMatchesQuery(t, purchTxQ) ||
                (isPurchaseReturn && 'purchase return'.includes(purchTxQ));
       })
     : allPurchTxns;

@@ -182,13 +182,23 @@ function renderInvoiceHtml(inv) {
   const partyPhone = inv.type === 'sale' ? (inv.customerPhone || '') : (inv.supplierPhone || '');
   const rows = inv.lines.map((l, i) => {
     const v = getInvoiceLineView(l);
+    const returnType = inv.type === 'purchase' ? 'purchase-return' : 'sale-return';
+    const linkedReturns = typeof getLinkedReturnRows === 'function'
+      ? getLinkedReturnRows(l.id, returnType)
+      : [];
+    const returnedQty = roundQuantity(linkedReturns.reduce((sum, r) => sum + (Number(r.qty) || 0), 0));
+    const returnedAmount = round2(linkedReturns.reduce((sum, r) => sum + (Number(r.total) || 0), 0));
+    const remainingQty = roundQuantity(Math.max(0, (Number(l.qty) || 0) - returnedQty));
+    const returnNote = linkedReturns.length
+      ? `<tr><td colspan="5" style="padding:2px 6px 5px;border-left:1px solid #111;border-right:1px solid #111;font-size:10px;color:#444;text-align:left">${returnSummaryLabel(l, returnedQty, remainingQty, getProd(l.productId)?.unit || '')}</td></tr>`
+      : '';
     return `<tr>
       <td style="height:17px;padding:2px 5px;border:1px solid #111;text-align:center;vertical-align:middle">${i + 1}</td>
       <td style="height:17px;padding:2px 5px;border:1px solid #111;vertical-align:middle">${escapeHtml(v.name)}</td>
       <td style="height:17px;padding:2px 5px;border:1px solid #111;text-align:center;vertical-align:middle">${escapeHtml(v.qtyLabel)}</td>
       <td style="height:17px;padding:2px 5px;border:1px solid #111;text-align:center;vertical-align:middle">${fmt(v.unitPrice)}</td>
       <td style="height:17px;padding:2px 5px;border:1px solid #111;text-align:center;vertical-align:middle">${fmt(v.lineTotal)}</td>
-    </tr>`;
+    </tr>${returnNote}`;
   }).join('');
   return `<div id="printInvoiceRoot" style="font-family:Arial, Helvetica, sans-serif;color:#000;background:#fff;width:190mm;min-height:270mm;margin:0 auto;box-sizing:border-box;padding:22mm 18mm 18mm">
     <div style="display:grid;grid-template-columns:40mm 1fr 40mm;align-items:start;margin-bottom:6mm">
@@ -247,8 +257,11 @@ function renderInvoiceHtml(inv) {
         <div>Sub Total: ${fmt(inv.subTotal || inv.total)}</div>
         <div>Discount: ${fmt(inv.discount || 0)}</div>
         <div>Total after Discount: ${fmt(inv.total)}</div>
-        <div>Paid: ${fmt(inv.paid)}</div>
-        <div>Due: ${fmt(inv.due)}</div>
+        ${inv.settlement ? `<div>Paid at posting: ${fmt(inv.settlement.paid_at_posting)}</div>
+        <div>Later payments: ${fmt(inv.settlement.later_payments)}</div>
+        <div>Return credit applied to this bill: ${fmt(inv.settlement.return_adjustment)}</div>
+        <div>Current bill due: ${fmt(inv.settlement.due)}</div>` : `<div>Paid at posting: ${fmt(inv.paid)}</div>
+        <div>Due at posting: ${fmt(inv.due)}</div>`}
       </div>
     </div>
 
@@ -259,8 +272,27 @@ function renderInvoiceHtml(inv) {
   </div>`;
 }
 
-function showInvoice(inv) {
+let invoiceRequestVersion = 0;
+async function showInvoice(inv) {
   if(!inv) { toast('No invoice to print'); return; }
+  const request = ++invoiceRequestVersion;
+  const shop = window.ACTIVE_SHOP_ID;
+  activeInvoiceHtml = '';
+  if(window.KoshApi && shop) {
+    try {
+      const settlement = await window.KoshApi.rpc('invoice_settlement', {
+        p_shop: shop, p_kind: inv.type, p_number: inv.billId
+      });
+      if(request !== invoiceRequestVersion || shop !== window.ACTIVE_SHOP_ID) return;
+      if(!settlement || !['total','paid_at_posting','later_payments','return_adjustment','due']
+        .every(k => settlement[k] != null && Number.isFinite(Number(settlement[k])))) throw new Error('Invalid settlement');
+      inv.settlement = settlement;
+    } catch(error) {
+      if(request === invoiceRequestVersion && shop === window.ACTIVE_SHOP_ID)
+        toast('Could not verify current bill balance. Please retry after checking the connection and database migration.');
+      return;
+    }
+  }
   activeInvoiceHtml = renderInvoiceHtml(inv);
   const overlay = document.getElementById('invoiceModalOverlay');
   const modal = document.getElementById('invoiceModal');
@@ -288,6 +320,7 @@ function openInvoiceFromGroup(mode, billId, seedTxId) {
 }
 
 function closeInvoiceModal() {
+  ++invoiceRequestVersion;
   document.getElementById('invoiceModalOverlay').classList.remove('active');
   document.getElementById('invoiceModal').style.display = 'none';
 }
