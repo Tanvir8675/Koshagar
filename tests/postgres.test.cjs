@@ -262,6 +262,13 @@ test('candidate migrations and return workflows in a disposable PostgreSQL engin
     await t.test('the database splits a return: party due first, the rest as cash, never an advance', async () => {
       await db.exec(fs.readFileSync(path.join(root,'docs/staging-return-split-test.sql'),'utf8'));
     });
+    await t.test('full database test: every write, normal/edge/invalid/critical, books agree', async () => {
+      const out = await db.exec(fs.readFileSync(path.join(root,'docs/staging-full-db-test.sql'),'utf8'));
+      const rows = out.find(r => r.rows && r.rows[0] && 'verdict' in r.rows[0]).rows;
+      for(const r of rows) console.log(`${r.verdict.padEnd(4)} ${r.area.padEnd(10)} ${r.kind.padEnd(8)} ${r.name}${r.detail ? '  [' + r.detail + ']' : ''}`);
+      const failed = rows.filter(r => r.verdict === 'FAIL');
+      assert.deepEqual(failed, [], 'full database test has failures');
+    });
     await t.test('staging backup roundtrip verifies exact costs and rolls back both shops', async () => {
       const before=(await db.query('select count(*)::int n from shops')).rows[0].n;
       await db.exec(fs.readFileSync(path.join(root,'docs/staging-backup-roundtrip-test.sql'),'utf8'));

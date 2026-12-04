@@ -399,7 +399,7 @@ window.KoshWrite = (function () {
   const postAdjustment = async ({ date, kind, productId, unit, qtyEntered, unitCost = 0, reason, key }) =>
     call('post_adjustment', {
       ...when(date),
-      kind,                                  // 'increase' | 'decrease'
+      kind,                                  // opening, damage, theft, correction_in, correction_out
       product_id: productId,
       unit_id: await unitId(unit),
       qty_entered: Number(qtyEntered),
