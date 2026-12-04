@@ -12310,12 +12310,14 @@ async function submitEntry() {
 
       if (entryType === 'sale') {
         return KoshWrite.postSale({
-          date: entryDate, party, lines: [line], cashPaid: txCashPaid, note: docNote
+          date: entryDate, party, lines: [line], cashPaid: txCashPaid,
+          payInFull: !isCreditSale, note: docNote
         });
       }
       if (entryType === 'purchase') {
         return KoshWrite.postPurchase({
           date: entryDate, party, lines: [line], cashPaid: txCashPaid,
+          payInFull: !isPartial,
           extraCost: round2(Number(__costing.lineExtraCost) || 0), note: docNote
         });
       }
@@ -12446,6 +12448,10 @@ async function submitBillEntry(entryDate) {
 
   const grossTotal = getEntryBillTotal();
   const discountAmount = getEntryBillDiscountAmount();
+  // A percentage goes to the database as the percentage the user typed; the
+  // taka figure on screen is only a preview of what the database will compute.
+  const discountPercent = (entryType === 'sale' && (entryBillDiscount.type || 'percent') === 'percent'
+    && Number(entryBillDiscount.value) > 0) ? Number(entryBillDiscount.value) : null;
   const grandTotal = getEntryBillNetTotal();
   if(grandTotal <= 0) {
     toast('⚠️ Bill total must be greater than 0');
@@ -12566,12 +12572,14 @@ async function submitBillEntry(entryDate) {
       if (entryType === 'sale') {
         return KoshWrite.postSale({
           date: entryDate, party, lines,
-          billDiscount: discountAmount, cashPaid: paidNow, note: docNote
+          billDiscount: discountAmount, discountPercent, cashPaid: paidNow,
+          payInFull: !isCreditSale, note: docNote
         });
       }
       return KoshWrite.postPurchase({
         date: entryDate, party, lines,
-        billDiscount: discountAmount, cashPaid: paidNow, note: docNote,
+        billDiscount: discountAmount, cashPaid: paidNow,
+        payInFull: !isPartialPurchase, note: docNote,
         extraCost: round2(Number(entryBillExtraCost) || 0)
       });
     },

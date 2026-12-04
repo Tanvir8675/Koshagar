@@ -349,22 +349,63 @@ test('dashboard categories and bill groups consume original rows and subtract re
   assert.equal(agg.byCategoryEntries[0][1].qty,4);
 });
 
-test('return editing carries exact amounts instead of recomputing rounded unit prices', async () => {
+test('return editing sends exact quantities and leaves the refund to the database', async () => {
   let sent;
   const s = context({ ACTIVE_SHOP_ID: 'shop', KoshApi: {
     select: async (table, query) => {
       if(table === 'return_lines' && query.includes('select=return_id')) return [{ return_id: 'doc' }];
       if(table === 'return_lines') return [{ id: 'line', original_purchase_line_id: 'source', qty_base: 300, unit_price: 0.3333, line_total: 100 }];
       if(table === 'returns') return [{ id: 'doc', status: 'posted', kind: 'purchase_return', party_id: 'party', original_purchase_id: 'purchase', business_date: '2026-10-25' }];
-      if(table === 'cash_ledger') return [{ direction: 'in', amount: 100 }];
-      throw new Error(`Unexpected table ${table}`);
+      throw new Error(`The browser must not read ${table} to work out money`);
     },
     rpc: async (name, payload) => { assert.equal(name, 'edit_document'); sent = payload; }
   } });
   vm.runInContext(read('frontend/data/write-shop.js'), s);
   await s.KoshWrite.editTransaction({ type: 'return', id: 'line' }, { qtyBase: 150, unitPrice: 0.333333, lineTotal: 50 });
-  assert.equal(sent.p_payload.refund_cash, 50);
+  // 81: post_return splits the corrected return into due and cash itself.
+  assert.equal(sent.p_payload.refund_cash, 0);
   assert.equal(sent.p_payload.lines[0].qty_base, 150);
+});
+
+test('bills send the user choices, not totals the browser worked out', async () => {
+  const calls = [];
+  const s = context({ ACTIVE_SHOP_ID: 'shop', KoshApi: {
+    select: async (table) => { if(table === 'units') return [{ id: 'u1', name: 'PCS' }]; throw new Error(`Unexpected table ${table}`); },
+    selectAll: async (table) => { if(table === 'units') return [{ id: 'u1', name: 'PCS' }]; throw new Error(`Unexpected table ${table}`); },
+    rpc: async (name, payload) => { calls.push({ name, payload: payload.p_payload }); }
+  } });
+  vm.runInContext(read('frontend/data/write-shop.js'), s);
+  const lines = [{ productId: 'p', unit: 'PCS', qtyEntered: 3, unitPrice: 3.335 }];
+  await s.KoshWrite.postSale({ date: '2026-12-04', lines, cashPaid: 10, payInFull: true, discountPercent: 1, billDiscount: 0.1 });
+  let p = calls.at(-1).payload;
+  assert.equal(p.pay_in_full, true); assert.equal(p.cash_paid, 0);
+  assert.equal(p.bill_discount_percent, 1); assert.equal(p.bill_discount, 0);
+  await s.KoshWrite.postSale({ date: '2026-12-04', lines, cashPaid: 4.5, billDiscount: 2 });
+  p = calls.at(-1).payload;
+  assert.equal(p.pay_in_full, undefined); assert.equal(p.cash_paid, 4.5); assert.equal(p.bill_discount, 2);
+  await s.KoshWrite.postPurchase({ date: '2026-12-04', lines, payInFull: true, extraCost: 5 });
+  p = calls.at(-1).payload;
+  assert.equal(p.pay_in_full, true); assert.equal(p.extra_cost, 5);
+});
+
+test('editing a bill asks the database to keep the payment instead of computing it', async () => {
+  let sent;
+  const s = context({ ACTIVE_SHOP_ID: 'shop', KoshApi: {
+    select: async (table, query) => {
+      if(table === 'returns') return [];
+      if(table === 'sales') return [{ id: 'doc', status: 'posted', party_id: 'party', bill_discount: 1, business_date: '2026-12-04', note: '' }];
+      if(table === 'sale_lines') return [{ id: 'line', sale_id: 'doc', product_id: 'p', unit_name: 'PCS', qty_entered: 2, qty_base: 2, unit_price: 10, line_discount: 0, line_total: 20 }];
+      if(table === 'units') return [{ id: 'u1', name: 'PCS' }];
+      throw new Error(`The browser must not read ${table} to work out money`);
+    },
+    selectAll: async (table) => { if(table === 'units') return [{ id: 'u1', name: 'PCS' }]; throw new Error(`Unexpected table ${table}`); },
+    rpc: async (name, payload) => { assert.equal(name, 'edit_document'); sent = payload; }
+  } });
+  vm.runInContext(read('frontend/data/write-shop.js'), s);
+  await s.KoshWrite.editTransaction({ type: 'sale', id: 'line' }, { lineId: 'line', productId: 'p', unit: 'PCS', qtyEntered: 3, qtyBase: 3, unitPrice: 10 });
+  assert.equal(sent.p_payload.keep_payment, true);
+  assert.equal(sent.p_payload.cash_paid, undefined);
+  assert.equal(sent.p_payload.lines[0].qty_base_hint, undefined);
 });
 
 test('payment RPC adapters preserve customer, supplier and loan account scope', async () => {

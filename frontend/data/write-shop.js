@@ -314,25 +314,34 @@ window.KoshWrite = (function () {
     };
   }));
 
-  async function postSale({ date, party, lines, billDiscount = 0, cashPaid = 0, note, key }) {
+  // The screen sends what the user chose, never a total it worked out:
+  // "paid in full" and a discount percentage are settled by the database
+  // against its own bill total (82_database_computes_bill_payment.sql).
+  const paymentFields = ({ billDiscount, discountPercent, cashPaid, payInFull }) => ({
+    ...(discountPercent != null
+      ? { bill_discount_percent: Number(discountPercent), bill_discount: 0 }
+      : { bill_discount: r2(billDiscount) }),
+    ...(payInFull ? { pay_in_full: true, cash_paid: 0 } : { cash_paid: r2(cashPaid) })
+  });
+
+  async function postSale({ date, party, lines, billDiscount = 0, discountPercent = null,
+                            cashPaid = 0, payInFull = false, note, key }) {
     return call('post_sale', {
       ...when(date),
       party_id: party || null,
-      bill_discount: r2(billDiscount),
-      cash_paid: r2(cashPaid),
+      ...paymentFields({ billDiscount, discountPercent, cashPaid, payInFull }),
       note: String(note || ''),
       lines: await buildLines(lines)
     }, key || newKey('sale'));
   }
 
-  async function postPurchase({ date, party, lines, billDiscount = 0, extraCost = 0,
-                                cashPaid = 0, note, key }) {
+  async function postPurchase({ date, party, lines, billDiscount = 0, discountPercent = null,
+                                extraCost = 0, cashPaid = 0, payInFull = false, note, key }) {
     return call('post_purchase', {
       ...when(date),
       party_id: party || null,
-      bill_discount: r2(billDiscount),
+      ...paymentFields({ billDiscount, discountPercent, cashPaid, payInFull }),
       extra_cost: r2(extraCost),
-      cash_paid: r2(cashPaid),
       note: String(note || ''),
       lines: await buildLines(lines)
     }, key || newKey('pur'));
@@ -442,19 +451,6 @@ window.KoshWrite = (function () {
     return rows[0].return_id;
   }
 
-  // Signed cash for a document: positive when money came IN.
-  async function documentCash(table, id) {
-    const rows = await window.KoshApi.select('cash_ledger',
-      `source_table=eq.${table}&source_id=eq.${id}&select=direction,amount`);
-    return r2(rows.reduce((s, c) => s + (c.direction === 'in' ? num(c.amount) : -num(c.amount)), 0));
-  }
-
-  // What was settled at the counter stays settled, as far as the new total
-  // allows. A bill paid in full stays paid in full; a part-paid bill keeps what
-  // was paid unless the correction makes the bill smaller than that.
-  const carryCash = (prevPaid, prevTotal, newTotal) =>
-    prevPaid >= prevTotal - 0.001 ? r2(newTotal) : r2(Math.min(prevPaid, newTotal));
-
   async function loadDocument(type, docId) {
     const shape = DOC_SHAPE[type];
     const [docs, lines] = await Promise.all([
@@ -498,14 +494,6 @@ window.KoshWrite = (function () {
         qty_base: isEdited(l) ? Number(patch.qtyBase) : num(l.qty_base),
         unit_price: isEdited(l) ? Number(patch.unitPrice) : num(l.unit_price)
       }));
-      const oldTotal = lines.reduce((s, l) => s + num(l.line_total), 0);
-      const newTotal = r2(lines.reduce((sum, l) => sum + (isEdited(l)
-        ? (Number.isFinite(Number(patch.lineTotal)) ? Number(patch.lineTotal)
-          : r2(Number(patch.qtyBase) * Number(patch.unitPrice)))
-        : num(l.line_total)), 0));
-      // A sale return pays money OUT, a purchase return takes it IN; either way
-      // the refund already made is a positive amount of cash that moved.
-      const prevRefund = Math.abs(await documentCash('returns', docId));
 
       return window.KoshApi.rpc('edit_document', {
         p_shop: writeShop(),
@@ -519,7 +507,8 @@ window.KoshWrite = (function () {
           party_id: doc.party_id || null,
           original_sale_id: doc.original_sale_id || null,
           original_purchase_id: doc.original_purchase_id || null,
-          refund_cash: carryCash(prevRefund, r2(oldTotal), newTotal),
+          // The database splits the corrected return into due and cash (81).
+          refund_cash: 0,
           note: patch.note != null ? String(patch.note) : (doc.note || ''),
           lines: outLines
         }
@@ -534,39 +523,24 @@ window.KoshWrite = (function () {
         product_id: edited ? patch.productId : l.product_id,
         unit_id: await unitId(unitName),
         qty_entered: edited ? Number(patch.qtyEntered) : num(l.qty_entered),
-        qty_base_hint: edited ? Number(patch.qtyBase) : num(l.qty_base),
         unit_price: edited ? Number(patch.unitPrice) : num(l.unit_price),
         line_discount: edited ? r2(patch.lineDiscount || 0) : r2(l.line_discount)
       };
     }));
-    // Only for the cash arithmetic below - the database recomputes every total
-    // from the lines it is given, and qty_base_hint is dropped before sending.
-    const newGross = r2(outLines.reduce(
-      (s, l) => s + r2(r2(l.qty_base_hint * l.unit_price) - l.line_discount), 0));
-    const oldGross = r2(lines.reduce((s, l) => s + num(l.line_total), 0));
-    const discount = r2(doc.bill_discount);
     const payload = {
       idempotency_key: patch.key || newKey('edit-' + type),
       ...when(date),
       party_id: patch.party !== undefined ? (patch.party || null) : (doc.party_id || null),
-      bill_discount: discount,
+      bill_discount: r2(doc.bill_discount),
       note: patch.note != null ? String(patch.note) : (doc.note || ''),
-      lines: outLines.map(({ qty_base_hint, ...line }) => line)
+      // What the corrected bill keeps of the old payment is decided by the
+      // database from its own records (82): paid in full stays paid in full;
+      // a part payment is kept but never above the new total.
+      keep_payment: true,
+      lines: outLines
     };
-
-    if (type === 'sale') {
-      const prevPaid = await documentCash('sales', docId);
-      payload.cash_paid = carryCash(prevPaid, r2(oldGross - discount), r2(newGross - discount));
-    } else {
-      // A purchase's cash row is goods + carrying, and the supplier is never
-      // owed the carrying (28_extra_cost_is_cash.sql). Split them back apart
-      // before deciding what is still paid, or the freight would be counted as
-      // money paid against the goods.
-      const extra = patch.extraCost != null ? r2(patch.extraCost) : r2(doc.extra_cost);
-      const prevPaid = r2(Math.abs(await documentCash('purchases', docId)) - num(doc.extra_cost));
-      payload.extra_cost = extra;
-      payload.cash_paid = carryCash(Math.max(0, prevPaid),
-                                    r2(oldGross - discount), r2(newGross - discount));
+    if (type === 'purchase') {
+      payload.extra_cost = patch.extraCost != null ? r2(patch.extraCost) : r2(doc.extra_cost);
     }
 
     return window.KoshApi.rpc('edit_document', {
