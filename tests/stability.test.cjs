@@ -473,3 +473,30 @@ test('cached mode disables entry fields, preserves search and restores prior dis
  s.syncCachedInputAccess();assert.equal(entry.disabled,true);assert.equal(search.disabled,false);assert.equal(filter.disabled,false);
  s.__READ_ONLY=false;s.syncCachedInputAccess();assert.equal(entry.disabled,false);assert.equal(locked.disabled,true);
 });
+test('undoing a loan says "Loan entry undone" and reverses it as a loan; an investment says its own', async () => {
+  const calls = [];
+  const s = context({
+    data: { transactions: [
+      { id: 'loan-1', type: 'capital-in', capitalSource: 'loan', total: 59, date: '2026-12-04' },
+      { id: 'cap-1', type: 'capital-in', capitalSource: '', total: 50, date: '2026-12-04' }
+    ] },
+    toast() {}, fmt: n => String(n), todayStr: () => '2026-12-04', dateToYMDLocal: d => String(d).slice(0, 10),
+    // The PIN and confirm dialogs are screen steps; here they answer yes so the
+    // command that follows them can be inspected.
+    requireAdminPinReason: async () => true, appConfirm: async () => true,
+    KoshWrite: {
+      reverse: async args => { calls.push(['reverse', args]); return { ok: true }; },
+      deleteCapital: async (id, why) => { calls.push(['deleteCapital', id, why]); return { ok: true }; }
+    },
+    runEngineCommand: async opts => { calls.push(['command', opts.successToast]); await opts.server(); }
+  });
+  vm.runInContext(section(html, 'async function undoInvestmentTx(', 'function toggleSelectedMonthLock('), s);
+  await s.undoInvestmentTx('loan-1');
+  await s.undoInvestmentTx('cap-1');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    ['command', '↩️ Loan entry undone'],
+    ['reverse', { type: 'loan', id: 'loan-1', reason: 'Undone in the app' }],
+    ['command', '↩️ Investment entry undone'],
+    ['deleteCapital', 'cap-1', 'Undone in the app']
+  ]);
+});
