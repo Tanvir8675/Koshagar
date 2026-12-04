@@ -28,7 +28,7 @@ test('candidate migrations and return workflows in a disposable PostgreSQL engin
       grant usage on schema public, auth to anon, authenticated, service_role;
     `);
     const dir = path.join(root, 'db/postgres');
-    const files = fs.readdirSync(dir).filter(name => /^\d\d_/.test(name) && Number(name.slice(0, 2)) <= 85).sort();
+    const files = fs.readdirSync(dir).filter(name => /^\d\d_/.test(name) && Number(name.slice(0, 2)) <= 86).sort();
     let historicalRows;
     for(const name of files) {
       if(name.startsWith('66_')) {

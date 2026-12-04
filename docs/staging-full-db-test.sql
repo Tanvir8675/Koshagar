@@ -405,8 +405,18 @@ begin
    jsonb_build_object('idempotency_key','limits-edit-neg','business_date',current_date,'keep_payment',true,'lines',jsonb_build_array(pg_temp.line(c.a,c.u,-1,20))),'x'),'');
  perform pg_temp.fails('limits','invalid','an amount too large to store',format('select post_expense(%L,%L::jsonb)',c.shop,
    jsonb_build_object('business_date',current_date,'amount',1e20,'note','x')),'');
- perform pg_temp.observe('limits','an entry dated far in the future (2099)',format('select post_capital_movement(%L,%L::jsonb)',c.shop,
-   jsonb_build_object('business_date','2099-01-01','kind','in','amount',1)));
+ -- No entry after the shop's today (86); the shop's calendar is Asia/Dhaka.
+ perform pg_temp.fails('limits','invalid','an entry dated far in the future (2099) refused',format('select post_capital_movement(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date','2099-01-01','kind','in','amount',1)),'FUTURE_DATE');
+ perform pg_temp.fails('limits','invalid','a sale dated tomorrow refused',format('select post_sale(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',(now() at time zone 'Asia/Dhaka')::date+1,'pay_in_full',true,'lines',jsonb_build_array(pg_temp.line(c.a,c.u,1,20)))),'FUTURE_DATE');
+ perform pg_temp.fails('limits','invalid','a payment dated tomorrow refused',format('select record_payment(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',(now() at time zone 'Asia/Dhaka')::date+1,'party_id',c.supp,'party_side','supplier','direction','out','amount',1)),'FUTURE_DATE');
+ perform pg_temp.fails('limits','invalid','an edit moved to tomorrow refused',format('select edit_document(%L,%L,%L,%L::jsonb,%L)',c.shop,'sale',s1,
+   jsonb_build_object('idempotency_key','limits-edit-future','business_date',(now() at time zone 'Asia/Dhaka')::date+1,'keep_payment',true,'lines',jsonb_build_array(pg_temp.line(c.a,c.u,12,20))),'x'),'FUTURE_DATE');
+ d:=post_capital_movement(c.shop,jsonb_build_object('business_date',(now() at time zone 'Asia/Dhaka')::date,'kind','in','amount',1));
+ perform pg_temp.ok('limits','edge','an entry dated today (the shop''s day) is accepted',d ? 'capital_id');
+ perform reverse_document(c.shop,'capital_movement',(d->>'capital_id')::uuid,'Full test');
  perform pg_temp.ok('limits','critical','none of the refused values left anything behind',
    pg_temp.cash()=c0 and pg_temp.stock_qty()=q0 and pg_temp.due(c.cust)=r0 and pg_temp.due(c.supp)=p0,
    format('cash %s stock %s cust %s supp %s',pg_temp.cash()-c0,pg_temp.stock_qty()-q0,pg_temp.due(c.cust)-r0,pg_temp.due(c.supp)-p0));
