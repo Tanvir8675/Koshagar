@@ -6608,7 +6608,9 @@ async function undoInvestmentTx(txId) {
     // it is reversed as the loan it is.
     server: () => (String(tx.capitalSource || '') === 'loan'
       ? KoshWrite.reverse({ type: 'loan', id: idKey, reason: 'Undone in the app' })
-      : KoshWrite.deleteCapital(idKey, 'Undone in the app'))
+      : KoshWrite.deleteCapital(idKey, 'Undone in the app')),
+    // The loan card offers this Undo too; repaint it from the refreshed books.
+    onSuccess: () => { if(window.loanLedgerPageOpen) renderLoanLedgerPage(); }
   });
 }
 function toggleSelectedMonthLock() {
@@ -7466,7 +7468,7 @@ function getLoanGroups() {
     g.loans.push(tx);
     g.taken = round2(g.taken + (Number(tx.total) || Number(tx.cashPaid) || 0));
     g.events.push({
-      kind: 'take', date: tx.date,
+      kind: 'take', date: tx.date, txId: tx.id,
       amount: round2(Number(tx.total) || Number(tx.cashPaid) || 0),
       note: tx.loanDueDate ? `Last date ${displayDateOnly(tx.loanDueDate) || tx.loanDueDate}` : ''
     });
@@ -7612,9 +7614,15 @@ function loanLedgerRow(group) {
     const label = ev.kind === 'take' ? 'Borrowed' : 'Repaid';
     const colour = ev.kind === 'take' ? 'var(--red)' : 'var(--green)';
     const sign = ev.kind === 'take' ? '+' : '-';
+    // Each loan can be undone from its own card, not only from the day's
+    // investment ledger on the dashboard. Same command, PIN and database rule
+    // (a loan that has repayments is refused by the database).
+    const undo = ev.kind === 'take' && ev.txId
+      ? ` <button onclick="undoInvestmentTx('${ev.txId}')" style="font-size:0.7rem;padding:1px 6px;border:none;border-radius:6px;background:var(--red);color:#fff;font-weight:700;cursor:pointer">↩ Undo</button>`
+      : '';
     return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:0.72rem;padding:3px 0;border-bottom:1px dotted var(--border)">
       <span style="color:var(--ink2)">${displayDateTime(ev.date) || dateToYMDLocal(ev.date)} · ${label}${ev.note ? ' · ' + escapeHtml(ev.note) : ''}</span>
-      <span><b style="color:${colour}">${sign}${fmt(ev.amount)}</b> <span style="color:var(--ink2)">= ${fmt(running)}</span></span>
+      <span><b style="color:${colour}">${sign}${fmt(ev.amount)}</b> <span style="color:var(--ink2)">= ${fmt(running)}</span>${undo}</span>
     </div>`;
   }).join('');
 
