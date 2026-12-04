@@ -12,6 +12,6 @@ User rule (2026-11-01): Delete on a row removes only that line. The rest of the 
   - Sale INV-2026-000009: 1x20 + 2x20, discount 6, received 50. Cash 191, receivable 33. Removing the 1x20 line gave discount 4 and total 36; the 50 received was capped at 36 with 14 refunded (cash 177, receivable 29). The replacement is INV-2026-000010. Removing the last line restored the baseline exactly.
 - Return lines: a return entered on screen always holds one line, so deleting it cancels that return. Codex verified that path on screen on 2026-11-01 (staging-active-return). Removing one line of a multi-line return is proven only by the database test, because the UI cannot create one.
 
-Behaviour noted for the user: when the amount already received exceeds the bill's new total after a removal, the excess is refunded in cash (the same rule bill editing uses, following "no overpayment, ever").
+User confirmed 2026-12-04: when the amount already received exceeds the bill's new total after a removal, the excess is refunded in cash (the same rule bill editing uses, following "no overpayment, ever").
 
 Note: removal behaves like an edit, so the remaining lines get a new invoice number.
