@@ -43,6 +43,9 @@ begin
     values(p_area,'observe',p_name,'INFO',case when sqlerrm='OBSERVED_ACCEPTED' then 'accepted' else 'refused: '||left(sqlerrm,150) end);
   end;
 end $$;
+-- Runs a statement and keeps its effect; returns 'ok' or the error text.
+create function pg_temp.try_sql(p_sql text) returns text language plpgsql as $$
+begin execute p_sql; return 'ok'; exception when others then return left(sqlerrm,150); end $$;
 create function pg_temp.cash() returns numeric language sql as $$
   select cash_balance_as_of(c.shop,c.acct,current_date) from t_ctx c $$;
 create function pg_temp.stock_qty() returns numeric language sql as $$
@@ -322,6 +325,9 @@ begin
  -- ========================= PRODUCTS AND ARCHIVE ==========================
  perform create_product(c.shop,'Full new product',c.u,'Test');
  perform pg_temp.ok('product','normal','a new product is created',exists(select 1 from products where shop_id=c.shop and name='Full new product'));
+ perform pg_temp.ok('product','edge','a product with no category is created (the screen allows it)',
+   (select pg_temp.try_sql(format('select create_product(%L,%L,%L,%L)',c.shop,'Full no category',c.u,'')))='ok',
+   (select pg_temp.try_sql(format('select 1 from products where shop_id=%L and name=%L',c.shop,'Full no category'))));
  perform pg_temp.fails('product','invalid','a product with an empty name refused',format('select create_product(%L,%L,%L,%L)',c.shop,'  ',c.u,''),'');
  perform pg_temp.observe('product','a second product with the same name',format('select create_product(%L,%L,%L,%L)',c.shop,'Full new product',c.u,''));
  select b.id into bill from party_bills b join v_bill_balances v on v.bill_id=b.id where b.party_id=c.supp and v.balance>0 limit 1;
