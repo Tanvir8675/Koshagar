@@ -11,8 +11,9 @@
 - Undo is now offered in three places: Dashboard (today's investment ledger), Report ledger loan cards
   (each "Borrowed" line), and Credit → Loan (each loan, "↩ Undo Loan"). The Credit button was render-checked
   with an in-memory loan only (nothing written) and calls the same `undoInvestmentTx` with the loan id.
-- The success text "Loan entry undone" is proven by a local test (tests/stability.test.cjs) that runs the real
-  undoInvestmentTx with the PIN and server stubbed. It was not seen on staging: the undo needs the admin PIN,
-  which only the user enters.
+- Second cycle, screen only (`scripts/verify-staging-loan-undo.cjs`): the loan was undone from the new
+  Credit → Loan "↩ Undo Loan" button. The user typed the admin PIN and the script confirmed. The screen showed
+  "Saved successfully ↩️ Loan entry undone", and the books returned to baseline (cash 141, payable 70, no open loans).
+  A local test (tests/stability.test.cjs) also proves the text and that a loan is reversed as a loan.
 
 User decisions: PAY-2026-000049's 0.01 on live stays as it is. Old party-less loans stay; only new loans need a party.
