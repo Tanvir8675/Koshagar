@@ -90,9 +90,10 @@ create function pg_temp.line(p_product uuid, p_unit uuid, p_qty numeric, p_price
   select jsonb_build_object('product_id',p_product,'unit_id',p_unit,'qty_entered',p_qty,'unit_price',p_price) $$;
 
 -- ---- which shops are real ---------------------------------------------------
--- Every shop except the synthetic QA shop and anything named as a test.
+-- Every open shop except the synthetic QA shop and anything named as a test.
+-- Archived books are read only, so they are left out.
 insert into t_plan(shop,shop_name,owner_id,acct,today)
-select s.id, s.name,
+select s.id, s.name||' ['||left(s.id::text,8)||']',
   (select m.user_id from shop_members m join auth.users u on u.id=m.user_id
     where m.shop_id=s.id and m.role='owner' order by m.user_id limit 1),
   (select id from cash_accounts where shop_id=s.id and is_default limit 1),
@@ -100,6 +101,7 @@ select s.id, s.name,
 from shops s
 where s.id<>'c6ae3df7-8d34-4291-a28f-5caadebf81be'
   and s.name !~* '(^|[^a-z])(qa|test|rollback|demo)([^a-z]|$)'
+  and not coalesce(s.is_archived,false)
   and exists(select 1 from sales x where x.shop_id=s.id);
 
 -- =============================================================================
@@ -194,7 +196,7 @@ begin
     select 1 from sales where id=l.source_id union all select 1 from purchases where id=l.source_id
     union all select 1 from returns where id=l.source_id union all select 1 from payments where id=l.source_id
     union all select 1 from expenses where id=l.source_id union all select 1 from capital_movements where id=l.source_id
-    union all select 1 from cash_withdrawals where id=l.source_id);
+    union all select 1 from cash_withdrawals where id=l.source_id union all select 1 from loans where id=l.source_id);
   perform pg_temp.ok(t.shop_name,'A history','every cash row points at a real document',n=0,n||' rows');
 
   -- The drawer on every day of the history.

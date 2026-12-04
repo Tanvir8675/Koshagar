@@ -296,7 +296,7 @@ test('candidate migrations and return workflows in a disposable PostgreSQL engin
       const before=(await db.query('select (select count(*) from sales) s,(select count(*) from cash_ledger) c')).rows[0];
       const out=await db.exec(fs.readFileSync(path.join(root,'docs/staging-real-shop-test.sql'),'utf8'));
       const rows=out.find(r=>r.rows&&r.rows[0]&&'verdict' in r.rows[0]).rows;
-      assert.ok(rows.some(r=>r.shop==='Rahim Traders'&&r.part==='B day'&&r.verdict==='PASS'),'the working day ran on the real-like shop');
+      assert.ok(rows.some(r=>r.shop.startsWith('Rahim Traders [')&&r.part==='B day'&&r.verdict==='PASS'),'the working day ran on the real-like shop');
       assert.deepEqual(rows.filter(r=>r.verdict==='FAIL'),[],'real-shop test has failures');
       assert.deepEqual((await db.query('select (select count(*) from sales) s,(select count(*) from cash_ledger) c')).rows[0],before,'nothing was kept');
     });
