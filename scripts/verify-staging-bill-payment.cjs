@@ -101,7 +101,7 @@ const c2=n=>Math.round(n*100)/100;
  assert.equal(await p.evaluate(()=>entryBillItems.length),1,'the cart must hold exactly the one item');
  await p.locator('#entryBillDiscountType').selectOption('percent');
  await p.locator('#entryBillDiscountValue').fill('1');await p.locator('#entryBillDiscountValue').press('Tab');
- assert.deepEqual(await p.evaluate(()=>entryBillDiscount),{type:'percent',value:1});
+ assert.deepEqual(await p.evaluate(()=>({type:entryBillDiscount.type,value:entryBillDiscount.value})),{type:'percent',value:1});
  await p.locator('#saveBtn').click();log('2. box:',JSON.stringify(await success()));
  const s2=await newSale(before);f=await saleFacts(s2);s=await snap();log('2. sale',JSON.stringify(f),'books',JSON.stringify(s));
  assert.deepEqual([f.gross,f.discount,f.net,f.cash,f.due],[100.5,1.01,99.49,99.49,0]);

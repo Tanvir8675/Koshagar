@@ -29,6 +29,13 @@ const log=(...x)=>{console.log(...x);fs.appendFileSync('qa_output/multiline-sale
  const edited=lines.find(x=>Number(x.qty)===1);await p.locator('button[onclick="editTx(\''+edited.id+'\')"]:visible').click();await p.locator('#etxPrice').fill('21.01');await p.locator('#editTxForm').getByRole('button',{name:'✅ Save Changes',exact:true}).click();await success();
  const replacement=await p.evaluate(ids=>data.transactions.filter(t=>t.type==='sale'&&!ids.includes(t.id)),ids);assert.equal(replacement.length,2);
  const sibling=replacement.find(t=>Number(t.qty)===2);assert.equal(Number(sibling.total),40.04);assert.deepEqual(await snap(),{qty:2,value:20,cash:202.04,due:99});log('PASS edited one line, preserved sibling and discount cents',JSON.stringify(replacement.map(t=>({id:t.id,bill:t.billId,total:t.total}))));
- await p.locator('#nav-report').click();await p.locator('#rSaleTxSearch').fill(replacement[0].billId);await p.locator('#rTxList').getByTitle('Delete this entry',{exact:true}).first().click();await p.locator('#appConfirmOkBtn').click();await success();
+ // Since migration 80 a delete removes only the line it is pressed on; the bill
+ // is cancelled when its last line goes. Each removal re-posts the rest under a
+ // new number, so the remaining line is found again before it is removed.
+ for(let left=2;left>0;left--){
+  const cur=await p.evaluate(ids=>data.transactions.filter(t=>t.type==='sale'&&!ids.includes(t.id)),ids);
+  await p.locator('#nav-report').click();await p.locator('#rSaleTxSearch').fill(cur[0].billId);
+  await p.locator(`button[onclick="deleteTx('${cur[0].id}')"]:visible`).click();await p.locator('#appConfirmOkBtn').click();await success();
+ }
  assert.deepEqual(await snap(),baseline);log('PASS multiline cancellation restores baseline',JSON.stringify(baseline));process.exit(0);
 })().catch(e=>{console.error(e.stack);process.exit(1);});

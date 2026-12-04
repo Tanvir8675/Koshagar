@@ -20,7 +20,8 @@ const assert=require('node:assert/strict');
     if(t.returnSummary?.[key]!==s[key])throw Error('Loader summary differs: '+key);
    }
    const label=returnSummaryLabel(t,s.returned_qty,s.remaining_qty,'PCS');
-   if(!label.includes('Return amount: '+fmt(Number(s.returned_amount)))||!label.includes('Remaining goods value: '+fmt(Number(s.remaining_amount)))||!label.includes('(not bill due)'))throw Error('Formatter differs from database');
+   // The one-line note (user's choice, 2026-12-04): returned and left, each with its database amount.
+   if(!label.includes('('+fmt(Number(s.returned_amount))+')')||!label.includes('Left '+Number(s.remaining_qty)+' PCS ('+fmt(Number(s.remaining_amount))+')'))throw Error('Formatter differs from database: '+label);
    if(Number(s.remaining_qty)===0)full++;else partial++;
    if(s.kind==='sale')sales++;else purchases++;
   }

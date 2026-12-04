@@ -59,3 +59,18 @@ shops, and backup import (account-level and destructive); the month lock toggle 
 - Cosmetic fixes: no "৳৳", quantities shown as quantities, no raw product ids.
 - Regression: the full screen test is still 38 pass / 0 fail. Books at baseline throughout.
 - Open: entries dated far in the future (e.g. 2099) are accepted - for the owner to decide.
+
+## Final regression before live (same day)
+- `scripts/run-all-staging.cjs` ran every staging screen script that needs no admin PIN, one after another, with
+  the books checked after each: **22 / 22 pass**, books at baseline after every one. Five older scripts were
+  updated to today's rules (one-line removal, the short return note, today's date, the discount field) - the app
+  was right in each case.
+- Practical shop day (`scripts/verify-staging-shop-day.cjs`), entirely through the screen: purchase part paid,
+  cash sale, credit sale, customer pays 30 with "Pay All Bills", a return, an expense, a supplier payment.
+  End of day: cash 156, customers owe 19, supplier owed 80, stock 8 worth 96; revenue 140, cost 74, profit 66.
+  Hand math = database = dashboard, credit page, stock page and the Reports tab (NET REVENUE ৳140, PROFIT ৳66).
+  The whole day was undone to the baseline.
+- PIN scripts (cash funding with investment, loan with party, loan undo) passed earlier the same day with the
+  user typing the PIN.
+- Open for the owner: if the cart already holds items, Save posts the cart and ignores a line typed in the boxes
+  but not added to the cart (seen when a stopped test left an item in the cart).

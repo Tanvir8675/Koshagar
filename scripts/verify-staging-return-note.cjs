@@ -61,8 +61,8 @@ const cents=n=>Math.round(n*100)/100;
  await open(sale.billId);
  const rowText=(await p.locator('#rTxList').innerText()).replace(/\s+/g,' ');
  log('Report row text',JSON.stringify(rowText.slice(0,600)));
- for(const want of [/Returned: 1 PCS/i,/Return amount: ৳\s?9\.67/,/Remaining: 2 PCS/i,/Remaining goods value: ৳\s?19\.33/]) assert.match(rowText,want);
- {const note=p.locator('#rTxList div',{hasText:/^Returned: 1 PCS/}).last();await note.scrollIntoViewIfNeeded();
+ for(const want of [/Returned 1 PCS \(৳\s?9\.67\)/i,/Left 2 PCS \(৳\s?19\.33\)/i]) assert.match(rowText,want);
+ {const note=p.locator('#rTxList div',{hasText:/^↩️ Returned 1 PCS/}).last();await note.scrollIntoViewIfNeeded();
   await note.locator('xpath=ancestor::*[contains(@class,"tx-item") or contains(@class,"card")][1]').screenshot({path:'qa_output/return-note-report.png'}).catch(()=>note.screenshot({path:'qa_output/return-note-report.png'}));}
 
  // Screen side: printed invoice
@@ -70,8 +70,8 @@ const cents=n=>Math.round(n*100)/100;
  await p.locator('#rTxList button[title="Print invoice"]:visible').last().click();await expect(p.locator('#invoicePreview')).toBeVisible();
  const inv=(await p.locator('#invoicePreview').innerText()).replace(/\s+/g,' ');
  log('Invoice text',JSON.stringify(inv.slice(0,900)));
- for(const want of [/Returned: 1 PCS/i,/Return amount: ৳\s?9\.67/,/Remaining: 2 PCS/i,/Remaining goods value: ৳\s?19\.33/]) assert.match(inv,want);
- {const t=p.locator('#invoicePreview table',{hasText:'Return amount'}).last();await t.scrollIntoViewIfNeeded();await t.screenshot({path:'qa_output/return-note-invoice.png'});}
+ for(const want of [/Returned 1 PCS \(৳\s?9\.67\)/i,/Left 2 PCS \(৳\s?19\.33\)/i]) assert.match(inv,want);
+ {const t=p.locator('#invoicePreview table',{hasText:'Returned 1 PCS'}).last();await t.scrollIntoViewIfNeeded();await t.screenshot({path:'qa_output/return-note-invoice.png'});}
  await p.evaluate(()=>closeInvoiceModal());
  log('PASS return note matches the database on the report row and the invoice');
 
