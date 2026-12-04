@@ -164,7 +164,7 @@ async function addStockAdjustment() {
       available = round2(available + (Number(oldTx.qty) || 0));
     }
     if(qty > available + 0.0001) {
-      toast(`⚠️ Only ${fmt(available)} in stock — cannot remove ${fmt(qty)}`);
+      toast(`⚠️ Only ${round2(available)} ${(getProd(productId) || {}).unit || ''} in stock — cannot remove ${round2(qty)}`);
       return;
     }
   }

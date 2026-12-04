@@ -376,6 +376,9 @@ function onEntryBillDiscountValueInput(commitRender = false) {
   const valEl = document.getElementById('entryBillDiscountValue');
   const raw = round2(Number(valEl?.value) || 0);
   entryBillDiscount.value = raw < 0 ? 0 : raw;
+  // What was actually typed: the save refuses a negative or >100% discount
+  // instead of saving the bill as if no discount had been typed.
+  entryBillDiscount.typed = raw;
   if(commitRender) renderEntryBillCart();
   updateCreditPreview();
   updateSupplierPayPreview();
@@ -386,6 +389,7 @@ function onEntryBillExtraCostInput(commitRender = false) {
   const valEl = document.getElementById('entryBillExtraCostValue');
   const raw = round2(Number(valEl?.value) || 0);
   entryBillExtraCost = raw < 0 ? 0 : raw;
+  entryBillExtraCostTyped = raw;
   if(commitRender) renderEntryBillCart(); else updateEntryBillCartTotalsOnly();
   updateSupplierPayPreview();
   if(typeof updatePurchaseFundingPreview === 'function') updatePurchaseFundingPreview();
@@ -404,6 +408,7 @@ function clearEntryBill() {
   entryBillItems = [];
   entryBillDiscount = { type: 'percent', value: 0 };
   entryBillExtraCost = 0;
+  entryBillExtraCostTyped = 0;
   renderEntryBillCart();
   updateCreditPreview();
   updateSupplierPayPreview();

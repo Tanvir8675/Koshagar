@@ -4506,6 +4506,7 @@ let stockCategory = null;
 let editingTxId = null;
 let entryBillItems = [];
 let entryBillDiscount = { type: 'percent', value: 0 };
+let entryBillExtraCostTyped = 0;   // as typed, so a negative is refused at save
 let entryBillExtraCost = 0;
 let __entryRestoring = false; // true while re-applying a saved draft, so setType doesn't overwrite it
 let __entryLineRestored = false; // restore the in-progress current line only on the first entry-page open per page load (eviction/reload recovery); blank on later in-app navigation
@@ -7129,14 +7130,14 @@ async function saveOpeningCashForDate(day, rawValue, { refreshDashboard = false,
     const shortage = round2(Math.abs(diff));
     if(!(await appConfirm(
       '💰 Cash Count Correction',
-      `App shows: ৳${fmt(currentCash)}\nPhysical count: ৳${fmt(amt)}\nShortfall: ৳${fmt(shortage)}\n\nA cash expense of ৳${fmt(shortage)} will be added for ${day}.\nThis keeps all reports (daily/monthly/yearly) consistent.`,
+      `App shows: ${fmt(currentCash)}\nPhysical count: ${fmt(amt)}\nShortfall: ${fmt(shortage)}\n\nA cash expense of ${fmt(shortage)} will be added for ${day}.\nThis keeps all reports (daily/monthly/yearly) consistent.`,
       { okText: 'Add Expense & Correct' }
     ))) return;
     if(!(await requireAdminPinReason(day, 'cash count correction'))) return;
     await runEngineCommand({
       label: 'cashCorrectionExpense',
       refresh: refreshMode,
-      successToast: `✅ Cash corrected — ৳${fmt(shortage)} expense recorded for ${day}`,
+      successToast: `✅ Cash corrected — ${fmt(shortage)} expense recorded for ${day}`,
       // The counted cash is the fact; the difference is an expense that was
       // never written down. Recording it as one keeps the drawer, the day and
       // every report consistent - which is the whole point of the correction.
@@ -7149,14 +7150,14 @@ async function saveOpeningCashForDate(day, rawValue, { refreshDashboard = false,
     // Cash surplus → record as capital-in so all periods stay consistent
     if(!(await appConfirm(
       '💰 Cash Count Correction',
-      `App shows: ৳${fmt(currentCash)}\nPhysical count: ৳${fmt(amt)}\nSurplus: ৳${fmt(diff)}\n\nA capital entry of ৳${fmt(diff)} will be added for ${day}.\nThis keeps all reports (daily/monthly/yearly) consistent.`,
+      `App shows: ${fmt(currentCash)}\nPhysical count: ${fmt(amt)}\nSurplus: ${fmt(diff)}\n\nA capital entry of ${fmt(diff)} will be added for ${day}.\nThis keeps all reports (daily/monthly/yearly) consistent.`,
       { okText: 'Add Capital & Correct' }
     ))) return;
     if(!(await requireAdminPinReason(day, 'cash count correction'))) return;
     await runEngineCommand({
       label: 'cashCorrectionCapital',
       refresh: refreshMode,
-      successToast: `✅ Cash corrected — ৳${fmt(diff)} capital entry recorded for ${day}`,
+      successToast: `✅ Cash corrected — ${fmt(diff)} capital entry recorded for ${day}`,
       server: () => KoshWrite.addCapital({
         date: day, amount: diff, kind: 'in',
         note: `Cash count correction (app ${fmt(currentCash)}, counted ${fmt(amt)})`
@@ -9398,6 +9399,11 @@ async function saveEditTx() {
     toast('⚠️ Quantity must be greater than 0');
     return;
   }
+  const typedEditExtra = parseFloat(document.getElementById('etxLineExtraCost')?.value);
+  if(isEditingPurchase && Number.isFinite(typedEditExtra) && typedEditExtra < 0) {
+    toast('⚠️ Extra costing cannot be negative');
+    return;
+  }
   if(editAmount < 0) {
     toast(isEditingPurchase && purchaseEditUsesTotal ? '⚠️ Total cost cannot be negative' : '⚠️ Price cannot be negative');
     return;
@@ -10672,7 +10678,7 @@ function renderStock(filter='all', category=null) {
         ? `<div class="product-meta" style="margin-top:2px;color:var(--blue);font-weight:600">= ${packs} ${escapeHtml(conv.unit)}${loose > 0 ? ` + ${loose} ${escapeHtml(p.unit)}` : ''}</div>`
         : '';
       return `<div class="product-item">
-        <div><div class="product-name">${p.name} <span style="font-size:0.66rem;color:var(--ink2);font-weight:400">${p.id}</span></div>
+        <div><div class="product-name">${p.name}</div>
           <div class="product-meta">${p.category||'Uncategorized'} · ${p.unit}</div>
           ${convLine}
           <div class="product-meta" style="margin-top:3px;font-weight:600;color:var(--gold)">Unit Price: ${fmt(costPrice)} · Stock: ${s} · Total Value: ${fmt(totalValue)}</div></div>
@@ -12229,6 +12235,12 @@ async function submitEntry() {
     toast('⚠️ The paid amount cannot be more than the bill total.');
     return;
   }
+  // A negative amount is a typing mistake, not "nothing paid": refuse it rather
+  // than quietly saving the whole bill on credit.
+  if(isPartial && supplierPaidNowRaw < 0) {
+    toast('⚠️ The paid amount cannot be negative.');
+    return;
+  }
 
   const isCreditSale = entryType==='sale' && document.getElementById('isCreditSale').checked;
   const paidAmtInput = parseFloat(document.getElementById('ePaidAmt').value);
@@ -12243,6 +12255,10 @@ async function submitEntry() {
   }
   if(isCreditSale && paidAmtRaw > total + 0.001) {
     toast('⚠️ The paid amount cannot be more than the bill total.');
+    return;
+  }
+  if(isCreditSale && paidAmtRaw < 0) {
+    toast('⚠️ The amount received cannot be negative.');
     return;
   }
   if(isCreditSale && (total - paidAmt) > 0.0001 && !saleCustomer) {
@@ -12490,6 +12506,14 @@ async function submitBillEntry(entryDate) {
     }
   }
 
+  // The discount box keeps what was TYPED beside the value the preview uses, so a
+  // negative or impossible discount is refused here instead of quietly becoming 0.
+  const typedDiscount = Number(entryBillDiscount.typed != null ? entryBillDiscount.typed : entryBillDiscount.value) || 0;
+  if(typedDiscount < 0) { toast('⚠️ A discount cannot be negative.'); return; }
+  if(entryType === 'purchase' && Number(entryBillExtraCostTyped) < 0) { toast('⚠️ Extra costing cannot be negative'); return; }
+  if(entryType === 'sale' && (entryBillDiscount.type || 'percent') === 'percent' && typedDiscount > 100) {
+    toast('⚠️ A discount cannot be more than 100%.'); return;
+  }
   const grossTotal = getEntryBillTotal();
   const discountAmount = getEntryBillDiscountAmount();
   // A percentage goes to the database as the percentage the user typed; the
@@ -12516,6 +12540,10 @@ async function submitBillEntry(entryDate) {
   const paidNow = round2(clamp(paidNowRaw, 0, grandTotal));
   if(paidNowRaw > grandTotal + 0.001) {
     toast('⚠️ The paid amount cannot be more than the bill total.');
+    return;
+  }
+  if(paidNowRaw < 0) {
+    toast('⚠️ The paid amount cannot be negative.');
     return;
   }
   if(isCreditSale && (grandTotal - paidNow) > 0.0001 && !saleCustomerName) {
@@ -13686,7 +13714,7 @@ function renderProducts() {
       const convLine = convHtml ? `<div class="product-meta" style="margin-top:2px;color:var(--blue)">↔ ${convHtml}</div>` : '';
       const buyLabel = (p.purchaseUnit && p.purchaseUnit !== p.unit) ? ` · ${currentLang==='bn'?'কেনা':'buy'}: ${p.purchaseUnit}` : '';
       const specBadge = p.spec ? ` <span style="font-size:0.66rem;color:var(--blue);font-weight:600">[${escapeHtml(p.spec)}]</span>` : '';
-      return `<div class="product-item"><div><div class="product-name">${p.name}${specBadge} <span style="font-size:0.66rem;color:var(--ink2);font-weight:400">${p.id}</span></div><div class="product-meta">${p.unit}${buyLabel} · ${p.category||'Uncategorized'}</div>${convLine}<div class="product-meta" style="margin-top:3px;font-weight:600;color:var(--gold)">Unit Price: ${fmt(costPrice)}</div></div><div style="display:flex;gap:4px"><button class="del-btn" style="color:var(--blue);opacity:0.7" onclick="editProduct('${p.id}')" title="Edit">✏️</button><button class="del-btn" onclick="deleteProduct('${p.id}')">🗑</button></div></div>`;
+      return `<div class="product-item"><div><div class="product-name">${p.name}${specBadge}</div><div class="product-meta">${p.unit}${buyLabel} · ${p.category||'Uncategorized'}</div>${convLine}<div class="product-meta" style="margin-top:3px;font-weight:600;color:var(--gold)">Unit Price: ${fmt(costPrice)}</div></div><div style="display:flex;gap:4px"><button class="del-btn" style="color:var(--blue);opacity:0.7" onclick="editProduct('${p.id}')" title="Edit">✏️</button><button class="del-btn" onclick="deleteProduct('${p.id}')">🗑</button></div></div>`;
     }, 'prodList', '');
   }
   updateDataLists();

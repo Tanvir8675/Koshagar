@@ -343,6 +343,74 @@ begin
  select b.id into bill from party_bills b join v_bill_balances v on v.bill_id=b.id where b.party_id=c.supp and v.balance>0 limit 1;
  perform pg_temp.observe('archive','archiving a bill that still has a balance',format('select archive_party_bill(%L,%L,%L)',c.shop,bill,'test'));
 
+ -- ==================== NEGATIVE AND OVER-LIMIT VALUES ======================
+ -- Every number the app sends, given a negative value or one above its limit.
+ -- Each must be refused and leave nothing behind.
+ c0:=pg_temp.cash(); q0:=pg_temp.stock_qty(); r0:=pg_temp.due(c.cust); p0:=pg_temp.due(c.supp);
+ perform pg_temp.fails('limits','invalid','sale: negative cash received',format('select post_sale(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'party_id',c.cust,'cash_paid',-5,'lines',jsonb_build_array(pg_temp.line(c.a,c.u,1,20)))),'');
+ perform pg_temp.fails('limits','invalid','sale: negative bill discount',format('select post_sale(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'party_id',c.cust,'cash_paid',0,'bill_discount',-5,'lines',jsonb_build_array(pg_temp.line(c.a,c.u,1,20)))),'');
+ perform pg_temp.fails('limits','invalid','sale: negative discount percent',format('select post_sale(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'pay_in_full',true,'bill_discount_percent',-5,'lines',jsonb_build_array(pg_temp.line(c.a,c.u,1,20)))),'INVALID_DISCOUNT');
+ perform pg_temp.fails('limits','invalid','sale: negative line discount',format('select post_sale(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'pay_in_full',true,'lines',jsonb_build_array(pg_temp.line(c.a,c.u,1,20)||jsonb_build_object('line_discount',-5)))),'');
+ perform pg_temp.fails('limits','invalid','sale: line discount larger than the line',format('select post_sale(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'pay_in_full',true,'lines',jsonb_build_array(pg_temp.line(c.a,c.u,1,20)||jsonb_build_object('line_discount',25)))),'');
+ perform pg_temp.fails('limits','invalid','sale: price NaN',format('select post_sale(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'pay_in_full',true,'lines',jsonb_build_array(jsonb_build_object('product_id',c.a,'unit_id',c.u,'qty_entered',1,'unit_price','NaN')))),'');
+ perform pg_temp.fails('limits','invalid','sale: price Infinity',format('select post_sale(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'pay_in_full',true,'lines',jsonb_build_array(jsonb_build_object('product_id',c.a,'unit_id',c.u,'qty_entered',1,'unit_price','Infinity')))),'');
+ perform pg_temp.fails('limits','invalid','sale: quantity 0',format('select post_sale(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'pay_in_full',true,'lines',jsonb_build_array(pg_temp.line(c.a,c.u,0,20)))),'');
+ perform pg_temp.fails('limits','invalid','purchase: negative cash paid',format('select post_purchase(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'party_id',c.supp,'cash_paid',-5,'lines',jsonb_build_array(pg_temp.line(c.a,c.u,1,10)))),'');
+ perform pg_temp.fails('limits','invalid','purchase: negative freight',format('select post_purchase(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'party_id',c.supp,'cash_paid',0,'extra_cost',-5,'lines',jsonb_build_array(pg_temp.line(c.a,c.u,1,10)))),'');
+ perform pg_temp.fails('limits','invalid','purchase: negative bill discount',format('select post_purchase(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'party_id',c.supp,'cash_paid',0,'bill_discount',-5,'lines',jsonb_build_array(pg_temp.line(c.a,c.u,1,10)))),'');
+ perform pg_temp.fails('limits','invalid','purchase: discount larger than the goods',format('select post_purchase(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'party_id',c.supp,'cash_paid',0,'bill_discount',15,'lines',jsonb_build_array(pg_temp.line(c.a,c.u,1,10)))),'INVALID_DISCOUNT');
+ perform pg_temp.fails('limits','invalid','sale: discount larger than the bill says so clearly',format('select post_sale(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'party_id',c.cust,'cash_paid',0,'bill_discount',30,'lines',jsonb_build_array(pg_temp.line(c.a,c.u,1,20)))),'INVALID_DISCOUNT');
+ perform pg_temp.fails('limits','invalid','payment: negative amount',format('select record_payment(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'party_id',c.supp,'party_side','supplier','direction','out','amount',-5)),'');
+ select id into ln from sale_lines where sale_id=s1;
+ perform pg_temp.fails('limits','invalid','return: negative quantity',format('select post_return(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'kind','sale_return','original_sale_id',s1,'refund_cash',0,
+   'lines',jsonb_build_array(jsonb_build_object('original_line_id',ln,'qty_base',-1,'unit_price',20)))),'');
+ perform pg_temp.fails('limits','invalid','return: quantity 0',format('select post_return(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'kind','sale_return','original_sale_id',s1,'refund_cash',0,
+   'lines',jsonb_build_array(jsonb_build_object('original_line_id',ln,'qty_base',0,'unit_price',20)))),'');
+ -- The screen asks for 1000 back on a line sold at 20: the database prices the
+ -- return from the original bill, so exactly 20 goes back, never 1000.
+ d:=post_return(c.shop,jsonb_build_object('business_date',current_date,'kind','sale_return','original_sale_id',s1,'refund_cash',0,
+   'lines',jsonb_build_array(jsonb_build_object('original_line_id',ln,'qty_base',1,'unit_price',1000))));
+ perform pg_temp.ok('limits','critical','return: asking 1000 back on a line sold at 20 refunds exactly 20',pg_temp.cash()=c0-20,(pg_temp.cash()-c0)::text);
+ perform reverse_document(c.shop,'return',(d->>'return_id')::uuid,'Full test');
+ perform pg_temp.fails('limits','invalid','return: negative price',format('select post_return(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'kind','sale_return','original_sale_id',s1,'refund_cash',0,
+   'lines',jsonb_build_array(jsonb_build_object('original_line_id',ln,'qty_base',1,'unit_price',-20)))),'');
+ perform pg_temp.fails('limits','invalid','loan: negative amount',format('select post_loan(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'party_id',c.lender,'lender_name','Full lender','principal',-100)),'');
+ perform pg_temp.fails('limits','invalid','investment: negative amount',format('select post_capital_movement(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'kind','in','amount',-100)),'');
+ perform pg_temp.fails('limits','invalid','withdrawal: negative amount',format('select post_cash_withdrawal(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'amount',-10,'reason','x')),'');
+ perform pg_temp.fails('limits','invalid','adjustment: negative quantity',format('select post_adjustment(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'kind','damage','product_id',c.a,'unit_id',c.u,'qty_entered',-2,'note','x')),'');
+ perform pg_temp.fails('limits','invalid','adjustment: found stock with a negative cost',format('select post_adjustment(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'kind','correction_in','product_id',c.a,'unit_id',c.u,'qty_entered',1,'unit_cost',-10,'note','x')),'');
+ perform pg_temp.fails('limits','invalid','edit: a sale edited to a negative quantity',format('select edit_document(%L,%L,%L,%L::jsonb,%L)',c.shop,'sale',s1,
+   jsonb_build_object('idempotency_key','limits-edit-neg','business_date',current_date,'keep_payment',true,'lines',jsonb_build_array(pg_temp.line(c.a,c.u,-1,20))),'x'),'');
+ perform pg_temp.fails('limits','invalid','an amount too large to store',format('select post_expense(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date',current_date,'amount',1e20,'note','x')),'');
+ perform pg_temp.observe('limits','an entry dated far in the future (2099)',format('select post_capital_movement(%L,%L::jsonb)',c.shop,
+   jsonb_build_object('business_date','2099-01-01','kind','in','amount',1)));
+ perform pg_temp.ok('limits','critical','none of the refused values left anything behind',
+   pg_temp.cash()=c0 and pg_temp.stock_qty()=q0 and pg_temp.due(c.cust)=r0 and pg_temp.due(c.supp)=p0,
+   format('cash %s stock %s cust %s supp %s',pg_temp.cash()-c0,pg_temp.stock_qty()-q0,pg_temp.due(c.cust)-r0,pg_temp.due(c.supp)-p0));
+
  -- ================================ SECURITY ===============================
  perform set_config('request.jwt.claim.sub',gen_random_uuid()::text,true);
  perform set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('request.jwt.claim.sub'),'role','authenticated')::text,true);
